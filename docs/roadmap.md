@@ -17,7 +17,7 @@ Status: mostly built.
 
 ## v0.2
 
-Status: in progress.
+Status: built.
 
 - Property panel from component metadata
 - Runtime prop inference for unconfigured components
@@ -28,7 +28,7 @@ Status: in progress.
 
 ## v0.3
 
-Status: planned.
+Status: built.
 
 - Vue 3 SFC generator
 - Automatic Naive UI imports
