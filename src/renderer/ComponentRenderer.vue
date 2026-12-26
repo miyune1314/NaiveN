@@ -382,4 +382,35 @@ onBeforeUnmount(() => {
   transform: translateY(-50%);
   cursor: ew-resize;
 }
+
+@media (pointer: coarse) {
+  .resize-handle {
+    width: 16px;
+    height: 16px;
+  }
+
+  .resize-handle-nw,
+  .resize-handle-w,
+  .resize-handle-sw {
+    left: -10px;
+  }
+
+  .resize-handle-ne,
+  .resize-handle-e,
+  .resize-handle-se {
+    right: -10px;
+  }
+
+  .resize-handle-nw,
+  .resize-handle-n,
+  .resize-handle-ne {
+    top: -10px;
+  }
+
+  .resize-handle-sw,
+  .resize-handle-s,
+  .resize-handle-se {
+    bottom: -10px;
+  }
+}
 </style>

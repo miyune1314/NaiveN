@@ -56,3 +56,15 @@ test('builder chrome uses Naive theme tokens, not hand-written palettes', () => 
     assert.doesNotMatch(readFileSync(path.join(root, file), 'utf8'), forbidden, file)
   }
 })
+
+test('vue SFC generator emits the page markup', async () => {
+  const { generateVueSfc } = await import('../src/generator/vue')
+  const page = createPageSchema('Demo', [
+    createComponentNode('NButton', { type: 'primary' }, [createTextNode('Save')]),
+  ])
+  const code = await generateVueSfc(page)
+
+  assert.match(code, /<template>/)
+  assert.match(code, /naive-ui/)
+  assert.match(code, /Save/)
+})

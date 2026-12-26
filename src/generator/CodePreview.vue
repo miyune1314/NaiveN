@@ -5,6 +5,7 @@ import { NButton } from 'naive-ui/es/button'
 import { useThemeVars } from 'naive-ui/es/composables'
 import { NDrawer, NDrawerContent } from 'naive-ui/es/drawer'
 import { NIcon } from 'naive-ui/es/icon'
+import { NSpin } from 'naive-ui/es/spin'
 import {
   CheckmarkOutline,
   CloseOutline,
@@ -138,6 +139,9 @@ watch(
       void refreshCode()
     }
   },
+  // The drawer is mounted lazily with show already true, so the first
+  // generation must run immediately instead of waiting for a change.
+  { immediate: true },
 )
 
 onBeforeUnmount(() => {
@@ -209,7 +213,10 @@ onBeforeUnmount(() => {
             fontFamily: themeVars.fontFamilyMono,
           }"
         >
-          <pre class="code-text"><code>{{ code }}</code></pre>
+          <div v-if="isGenerating && !code" class="code-loading">
+            <NSpin size="small" />
+          </div>
+          <pre v-else class="code-text"><code>{{ code }}</code></pre>
         </div>
       </div>
     </NDrawerContent>
@@ -221,7 +228,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-height: 100%;
+  min-height: calc(100dvh - 132px);
 }
 
 .code-toolbar {
@@ -242,11 +249,28 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
+@media (max-width: 640px) {
+  .code-status {
+    display: none;
+  }
+
+  .code-toolbar {
+    justify-content: flex-end;
+  }
+}
+
 .code-block {
   flex: 1;
   min-height: 0;
   overflow: auto;
   border: 1px solid;
+}
+
+.code-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
 }
 
 .code-text {

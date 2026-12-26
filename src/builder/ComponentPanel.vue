@@ -168,6 +168,9 @@ onBeforeUnmount(() => {
           :clone="clonePaletteItem"
           item-key="type"
           ghost-class="sortable-ghost"
+          :delay="120"
+          :delay-on-touch-only="true"
+          :touch-start-threshold="4"
           @start="handleDragStart"
           @end="handleDragEnd"
         >
@@ -301,5 +304,12 @@ onBeforeUnmount(() => {
 
 .palette-empty {
   padding: 32px 0;
+}
+
+@media (pointer: coarse) {
+  .palette-item {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
 }
 </style>

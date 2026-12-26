@@ -96,6 +96,9 @@ function handleResize(id: string, style: SchemaStyle): void {
             class="sheet-body"
             :group="{ name: 'naiven-components', pull: true, put: true }"
             :animation="160"
+            :delay="120"
+            :delay-on-touch-only="true"
+            :touch-start-threshold="4"
             ghost-class="sortable-ghost"
             @add="handleAdd"
           >
@@ -216,8 +219,13 @@ function handleResize(id: string, style: SchemaStyle): void {
   }
 
   .canvas-size,
-  .canvas-hint {
+  .canvas-hint,
+  .root-count {
     display: none;
+  }
+
+  .canvas-toolbar {
+    padding: 0 8px;
   }
 }
 </style>

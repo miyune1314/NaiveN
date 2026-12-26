@@ -58,6 +58,15 @@ button:focus-visible,
   cursor: grabbing;
 }
 
+@media (max-width: 640px) {
+  /* Keep iOS Safari from zooming the page when an input gains focus. */
+  .n-input input,
+  .n-input textarea,
+  .n-input-number input {
+    font-size: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

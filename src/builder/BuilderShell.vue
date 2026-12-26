@@ -8,7 +8,7 @@ import {
   watch,
   type CSSProperties,
 } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
+import { useMediaQuery, useWindowSize } from '@vueuse/core'
 import { NButton } from 'naive-ui/es/button'
 import { useThemeVars } from 'naive-ui/es/composables'
 import { NDivider } from 'naive-ui/es/divider'
@@ -74,6 +74,7 @@ const shellStyle = computed<CSSProperties>(() => {
 })
 
 const showCodePreview = ref(false)
+const hasOpenedCodePreview = ref(false)
 const isDesktopLayout = useMediaQuery('(min-width: 1024px)')
 const isLibraryOpen = ref(true)
 const isInspectorOpen = ref(isDesktopLayout.value)
@@ -81,6 +82,20 @@ const isPanelOverlayVisible = computed(
   () => !isDesktopLayout.value && (isLibraryOpen.value || isInspectorOpen.value),
 )
 const siderPosition = computed(() => (isDesktopLayout.value ? 'static' : 'absolute'))
+const { width: windowWidth } = useWindowSize()
+// On narrow screens the floating siders keep a strip of canvas visible
+// so the overlay close target stays reachable.
+const libraryWidth = computed(() =>
+  isDesktopLayout.value ? 272 : Math.min(272, windowWidth.value - 56),
+)
+const inspectorWidth = computed(() =>
+  isDesktopLayout.value ? 304 : Math.min(304, windowWidth.value - 56),
+)
+
+function openCodePreview(): void {
+  hasOpenedCodePreview.value = true
+  showCodePreview.value = true
+}
 
 function selectNode(id: string): void {
   store.selectNode(id)
@@ -235,11 +250,11 @@ watch(isDesktopLayout, (isDesktop) => {
             <NIcon size="18" aria-hidden="true"><TrashOutline /></NIcon>
           </template>
         </NButton>
-        <NButton type="primary" @click="showCodePreview = true">
+        <NButton type="primary" @click="openCodePreview">
           <template #icon>
             <NIcon aria-hidden="true"><CodeSlashOutline /></NIcon>
           </template>
-          Code
+          <span class="code-button-label">Code</span>
         </NButton>
       </NSpace>
     </NLayoutHeader>
@@ -250,7 +265,7 @@ watch(isDesktopLayout, (isDesktop) => {
           bordered
           class="sider"
           :position="siderPosition"
-          :width="272"
+          :width="libraryWidth"
           :collapsed="!isLibraryOpen"
           :collapsed-width="0"
           collapse-mode="width"
@@ -272,7 +287,7 @@ watch(isDesktopLayout, (isDesktop) => {
             bordered
             class="sider sider-right"
             :position="siderPosition"
-            :width="304"
+            :width="inspectorWidth"
             :collapsed="!isInspectorOpen"
             :collapsed-width="0"
             collapse-mode="width"
@@ -294,7 +309,7 @@ watch(isDesktopLayout, (isDesktop) => {
     </div>
 
     <CodePreview
-      v-if="showCodePreview"
+      v-if="hasOpenedCodePreview"
       v-model:show="showCodePreview"
       :page="store.page.value"
     />
@@ -380,7 +395,7 @@ watch(isDesktopLayout, (isDesktop) => {
 
 @media (max-width: 1023px) {
   .topbar {
-    padding: 0 12px;
+    padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
   }
 
   .brand-divider,
@@ -397,6 +412,31 @@ watch(isDesktopLayout, (isDesktop) => {
   .sider-right {
     left: auto;
     right: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    gap: 8px;
+  }
+
+  .brand {
+    gap: 8px;
+  }
+
+  /* Mark only on phones, like the Naive docs header, so the action
+     buttons never overlap the brand. */
+  .brand-name {
+    display: none;
+  }
+
+  .topbar :deep(.n-button) {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .code-button-label {
+    display: none;
   }
 }
 </style>
