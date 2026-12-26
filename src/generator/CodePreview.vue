@@ -13,6 +13,8 @@ import {
 } from '@vicons/ionicons5'
 
 import { generateVueSfc } from './vue'
+import { collectGeneratorHooks } from '../core/plugin'
+import { componentRegistry } from '../core/registry'
 import type { PageSchema } from '../core/types'
 
 const props = defineProps<{
@@ -49,7 +51,16 @@ async function refreshCode(): Promise<void> {
   errorMessage.value = null
 
   try {
-    const generatedCode = await generateVueSfc(props.page)
+    const generatedCode = await generateVueSfc(props.page, {
+      plugins: collectGeneratorHooks(),
+      componentImport: (name) => {
+        const metadata = componentRegistry.getComponent(name)
+        return metadata?.importSource
+          ? { source: metadata.importSource, kind: metadata.importKind }
+          : undefined
+      },
+      componentTagName: (name) => componentRegistry.getComponent(name)?.tagName ?? '',
+    })
 
     if (requestId === generationRequestId) {
       code.value = generatedCode

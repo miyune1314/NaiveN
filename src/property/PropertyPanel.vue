@@ -4,6 +4,7 @@ import { CloseOutline, OptionsOutline } from '@vicons/ionicons5'
 import { NIcon } from 'naive-ui/es/icon'
 
 import { componentRegistry } from '../core/registry'
+import { getPropertyEditor } from '../core/plugin'
 import {
   isComponentSchemaNode,
   isTextSchemaNode,
@@ -208,6 +209,19 @@ function handleNumberInput(field: PropertySchema, event: Event): void {
   }
 }
 
+function customEditor(field: PropertySchema) {
+  return field.editor ? getPropertyEditor(field.editor)?.component : undefined
+}
+
+function handleCustomInput(field: PropertySchema, value: unknown): void {
+  if (!componentNode.value) return
+  updateProp(
+    componentNode.value,
+    field,
+    toSchemaValue(value, fallbackValue(field.type)),
+  )
+}
+
 function handleBooleanInput(field: PropertySchema, event: Event): void {
   if (!componentNode.value) {
     return
@@ -255,7 +269,7 @@ function commitJsonInput(field: PropertySchema): void {
 </script>
 
 <template>
-  <aside class="flex min-h-0 flex-col border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+  <aside class="glass-bar flex min-h-0 flex-col border-l">
     <header class="border-b border-slate-200 px-4 py-4 dark:border-slate-800">
       <div class="flex items-start justify-between gap-3">
         <div class="flex min-w-0 items-center gap-2.5">
@@ -285,14 +299,14 @@ function commitJsonInput(field: PropertySchema): void {
     </header>
 
     <div class="min-h-0 flex-1 overflow-y-auto p-4">
-      <div v-if="selectedNode" class="mb-4 border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+      <div v-if="selectedNode" class="mb-4 rounded-2xl border border-slate-200/70 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
         <div class="flex items-center justify-between gap-3">
           <div>
             <label class="text-xs font-semibold text-slate-700 dark:text-slate-200" for="node-scale">Scale</label>
             <p class="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">Visual size on the canvas</p>
           </div>
           <input
-            class="h-8 w-16 border border-slate-200 bg-white px-2 text-right text-xs text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            class="field-input h-8 w-16 px-2 text-right text-xs"
             type="number"
             min="0.25"
             max="3"
@@ -317,7 +331,7 @@ function commitJsonInput(field: PropertySchema): void {
         <label class="grid gap-1.5">
           <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Content</span>
           <textarea
-            class="min-h-24 resize-y border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            class="field-input min-h-24 resize-y px-3 py-2 text-sm"
             :value="textNode.value"
             @input="handleTextInput"
           />
@@ -325,7 +339,7 @@ function commitJsonInput(field: PropertySchema): void {
       </div>
 
       <div v-else-if="componentNode" class="grid gap-4">
-        <div class="border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+        <div class="rounded-2xl border border-slate-200/70 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
           <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             Schema node
           </p>
@@ -360,7 +374,7 @@ function commitJsonInput(field: PropertySchema): void {
 
             <input
               v-if="field.type === 'text'"
-              class="h-9 border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              class="field-input h-9 px-3 text-sm"
               type="text"
               :value="String(getPropValue(field))"
               @input="handleStringInput(field, $event)"
@@ -368,7 +382,7 @@ function commitJsonInput(field: PropertySchema): void {
 
             <input
               v-else-if="field.type === 'number'"
-              class="h-9 border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              class="field-input h-9 px-3 text-sm"
               type="number"
               :value="Number(getPropValue(field))"
               @input="handleNumberInput(field, $event)"
@@ -376,7 +390,7 @@ function commitJsonInput(field: PropertySchema): void {
 
             <select
               v-else-if="field.type === 'select'"
-              class="h-9 border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              class="field-input h-9 px-3 text-sm"
               :value="String(getPropValue(field))"
               @change="handleStringInput(field, $event)"
             >
@@ -391,7 +405,7 @@ function commitJsonInput(field: PropertySchema): void {
 
             <label
               v-else-if="field.type === 'boolean'"
-              class="flex h-9 items-center gap-2 border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              class="field-input flex h-9 items-center gap-2 px-3 text-sm"
             >
               <input
                 type="checkbox"
@@ -401,9 +415,32 @@ function commitJsonInput(field: PropertySchema): void {
               <span>{{ Boolean(getPropValue(field)) ? 'true' : 'false' }}</span>
             </label>
 
+            <div v-else-if="field.type === 'color'" class="flex items-center gap-2">
+              <input
+                class="h-9 w-12 shrink-0 cursor-pointer rounded-lg border border-slate-200 bg-transparent p-1 dark:border-slate-700"
+                type="color"
+                :value="String(getPropValue(field))"
+                @input="handleStringInput(field, $event)"
+              />
+              <input
+                class="field-input h-9 min-w-0 flex-1 px-3 font-mono text-xs"
+                type="text"
+                :value="String(getPropValue(field))"
+                @input="handleStringInput(field, $event)"
+              />
+            </div>
+
+            <component
+              :is="customEditor(field)"
+              v-else-if="field.type === 'custom' && customEditor(field)"
+              :model-value="getPropValue(field)"
+              :field="field"
+              @update:model-value="handleCustomInput(field, $event)"
+            />
+
             <div v-else class="grid gap-1">
               <textarea
-                class="min-h-24 resize-y border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                class="field-input min-h-24 resize-y px-3 py-2 font-mono text-xs"
                 :value="formatJsonValue(field)"
                 @input="handleJsonInput(field, $event)"
                 @blur="commitJsonInput(field)"
@@ -423,7 +460,7 @@ function commitJsonInput(field: PropertySchema): void {
         </div>
       </div>
 
-      <div v-else class="flex min-h-56 items-center justify-center border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-700 dark:bg-slate-950">
+      <div v-else class="flex min-h-56 items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center dark:border-slate-700 dark:bg-slate-950/60">
         <div class="max-w-44">
           <div class="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500">
             <NIcon aria-hidden="true" size="18"><OptionsOutline /></NIcon>

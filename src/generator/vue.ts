@@ -20,14 +20,35 @@ export type ComponentImportSourceResolver = (componentName: string) => string | 
 export type ComponentTagNameResolver = (componentName: string) => string
 export type VueSfcPrettierOptions = Omit<Options, 'parser' | 'plugins'>
 
+export interface ComponentImport {
+  source: string
+  kind?: 'named' | 'default'
+}
+
+export type ComponentImportResolver = (
+  componentName: string,
+) => ComponentImport | string | undefined
+
+/** Structural subset of the plugin generator hooks (see core/plugin). */
+export interface GeneratorPluginHooks {
+  importSource?: (componentName: string) => string | undefined
+  tagName?: (componentName: string) => string | undefined
+  transformNode?: (node: ComponentSchemaNode) => ComponentSchemaNode | undefined
+  transformSource?: (source: string, page: PageSchema) => string
+}
+
 export interface GenerateVueSfcOptions {
   componentImportSource?: ComponentImportSourceResolver
+  /** Richer resolver that can also declare default imports (plugin components). */
+  componentImport?: ComponentImportResolver
   componentTagName?: ComponentTagNameResolver
+  /** Generator hooks contributed by installed plugins. */
+  plugins?: readonly GeneratorPluginHooks[]
   format?: boolean
   prettierOptions?: VueSfcPrettierOptions
 }
 
-type ImportGroups = Map<string, Set<string>>
+type ImportGroups = Map<string, { named: Set<string>; defaults: Set<string> }>
 
 const defaultPrettierOptions: VueSfcPrettierOptions = {
   semi: false,
@@ -235,10 +256,16 @@ function renderTextNode(node: SchemaNode, depth: number): string {
 }
 
 function renderComponentNode(
-  node: ComponentSchemaNode,
+  rawNode: ComponentSchemaNode,
   depth: number,
   resolveTagName: ComponentTagNameResolver,
+  plugins: readonly GeneratorPluginHooks[] = [],
 ): string {
+  let node: ComponentSchemaNode | undefined = rawNode
+  for (const hooks of plugins) {
+    node = node && hooks.transformNode ? hooks.transformNode(node) : node
+  }
+  if (!node) return ''
   const tagName = resolveTagName(node.type)
   assertAttributeName(tagName)
 
@@ -260,12 +287,13 @@ function renderSchemaNode(
   node: SchemaNode,
   depth: number,
   resolveTagName: ComponentTagNameResolver,
+  plugins: readonly GeneratorPluginHooks[] = [],
 ): string {
   if (isTextSchemaNode(node)) {
     return renderTextNode(node, depth)
   }
 
-  return renderComponentNode(node, depth, resolveTagName)
+  return renderComponentNode(node, depth, resolveTagName, plugins)
 }
 
 function indent(depth: number): string {
@@ -274,7 +302,7 @@ function indent(depth: number): string {
 
 function collectImports(
   nodes: readonly SchemaNode[],
-  resolveImportSource: ComponentImportSourceResolver,
+  resolveImport: (componentName: string) => ComponentImport | undefined,
   imports: ImportGroups,
 ): void {
   for (const node of nodes) {
@@ -282,15 +310,19 @@ function collectImports(
       continue
     }
 
-    const importSource = resolveImportSource(node.type)
+    const resolved = resolveImport(node.type)
 
-    if (importSource) {
-      const components = imports.get(importSource) ?? new Set<string>()
-      components.add(node.type)
-      imports.set(importSource, components)
+    if (resolved) {
+      const group = imports.get(resolved.source) ?? {
+        named: new Set<string>(),
+        defaults: new Set<string>(),
+      }
+      if (resolved.kind === 'default') group.defaults.add(node.type)
+      else group.named.add(node.type)
+      imports.set(resolved.source, group)
     }
 
-    collectImports(node.children, resolveImportSource, imports)
+    collectImports(node.children, resolveImport, imports)
   }
 }
 
@@ -318,9 +350,16 @@ function collectEventHandlerIdentifiers(
 function renderImports(imports: ImportGroups): string {
   return [...imports.entries()]
     .sort(([leftSource], [rightSource]) => leftSource.localeCompare(rightSource))
-    .map(([source, components]) => {
-      const names = [...components].sort((left, right) => left.localeCompare(right))
-      return `import { ${names.join(', ')} } from '${source}'`
+    .flatMap(([source, group]) => {
+      const lines: string[] = []
+      for (const name of [...group.defaults].sort()) {
+        lines.push(`import ${name} from '${source}'`)
+      }
+      if (group.named.size > 0) {
+        const names = [...group.named].sort((left, right) => left.localeCompare(right))
+        lines.push(`import { ${names.join(', ')} } from '${source}'`)
+      }
+      return lines
     })
     .join('\n')
 }
@@ -344,23 +383,51 @@ function renderScriptSetup(imports: ImportGroups, eventHandlers: ReadonlySet<str
 function renderTemplate(
   page: PageSchema,
   resolveTagName: ComponentTagNameResolver,
+  plugins: readonly GeneratorPluginHooks[] = [],
 ): string {
-  const body =
-    page.children.length > 0
-      ? page.children.map((node) => renderSchemaNode(node, 1, resolveTagName)).join('\n')
-      : `${indent(1)}<div />`
+  const rendered = page.children
+    .map((node) => renderSchemaNode(node, 1, resolveTagName, plugins))
+    .filter(Boolean)
+  const body = rendered.length > 0 ? rendered.join('\n') : `${indent(1)}<div />`
 
   return `<template>\n${body}\n</template>`
 }
 
-function normalizeOptions(options: GenerateVueSfcOptions): Required<
-  Pick<GenerateVueSfcOptions, 'componentImportSource' | 'componentTagName' | 'format'>
-> & {
+interface NormalizedOptions {
+  resolveImport: (componentName: string) => ComponentImport | undefined
+  componentTagName: ComponentTagNameResolver
+  plugins: readonly GeneratorPluginHooks[]
+  format: boolean
   prettierOptions: VueSfcPrettierOptions
-} {
+}
+
+function normalizeOptions(options: GenerateVueSfcOptions): NormalizedOptions {
+  const plugins = options.plugins ?? []
+  const resolveImport = (componentName: string): ComponentImport | undefined => {
+    const rich = options.componentImport?.(componentName)
+    if (rich) return typeof rich === 'string' ? { source: rich } : rich
+    const explicit = options.componentImportSource?.(componentName)
+    if (explicit) return { source: explicit }
+    for (const hooks of plugins) {
+      const source = hooks.importSource?.(componentName)
+      if (source) return { source }
+    }
+    const fallback = defaultComponentImportSource(componentName)
+    return fallback ? { source: fallback } : undefined
+  }
+  const componentTagName = (componentName: string): string => {
+    const explicit = options.componentTagName?.(componentName)
+    if (explicit) return explicit
+    for (const hooks of plugins) {
+      const tag = hooks.tagName?.(componentName)
+      if (tag) return tag
+    }
+    return defaultComponentTagName(componentName)
+  }
   return {
-    componentImportSource: options.componentImportSource ?? defaultComponentImportSource,
-    componentTagName: options.componentTagName ?? defaultComponentTagName,
+    resolveImport,
+    componentTagName,
+    plugins,
     format: options.format ?? true,
     prettierOptions: {
       ...defaultPrettierOptions,
@@ -377,13 +444,19 @@ export function createVueSfcSource(
   const imports: ImportGroups = new Map()
   const eventHandlers = new Set<string>()
 
-  collectImports(page.children, normalizedOptions.componentImportSource, imports)
+  collectImports(page.children, normalizedOptions.resolveImport, imports)
   collectEventHandlerIdentifiers(page.children, eventHandlers)
 
-  return [
+  let source = [
     renderScriptSetup(imports, eventHandlers),
-    renderTemplate(page, normalizedOptions.componentTagName),
+    renderTemplate(page, normalizedOptions.componentTagName, normalizedOptions.plugins),
   ].join('\n\n')
+
+  for (const hooks of normalizedOptions.plugins) {
+    if (hooks.transformSource) source = hooks.transformSource(source, page)
+  }
+
+  return source
 }
 
 export async function generateVueSfc(
@@ -391,7 +464,7 @@ export async function generateVueSfc(
   options: GenerateVueSfcOptions = {},
 ): Promise<string> {
   const normalizedOptions = normalizeOptions(options)
-  const source = createVueSfcSource(page, normalizedOptions)
+  const source = createVueSfcSource(page, options)
 
   if (!normalizedOptions.format) {
     return source

@@ -13,7 +13,7 @@ import type {
   SchemaValue,
 } from './types'
 
-class ComponentRegistry {
+export class ComponentRegistry {
   private readonly components = new Map<string, ComponentMetadata>()
 
   registerComponent(metadata: ComponentMetadata): void {
@@ -22,6 +22,10 @@ class ComponentRegistry {
     }
 
     this.components.set(metadata.name, metadata)
+  }
+
+  unregisterComponent(name: string): boolean {
+    return this.components.delete(name)
   }
 
   upsertComponent(metadata: ComponentMetadata): void {
@@ -61,11 +65,13 @@ class ComponentRegistry {
   }
 
   listPaletteItems(): ComponentPaletteItem[] {
-    return this.listComponents().map(({ name, label, description, configured }) => ({
-      type: name,
-      label,
-      description,
-      configured,
+    return this.listComponents().map((metadata) => ({
+      type: metadata.name,
+      label: metadata.label,
+      description: metadata.description,
+      configured: metadata.configured,
+      category: metadata.category ?? (metadata.source === 'plugin' ? 'Plugin' : 'Naive UI'),
+      source: metadata.source,
     }))
   }
 

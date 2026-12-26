@@ -95,7 +95,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <aside class="flex min-h-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+  <aside class="glass-bar flex min-h-0 flex-col border-r">
     <header class="border-b border-slate-200 px-4 py-4 dark:border-slate-800">
       <div class="flex items-start justify-between gap-3">
         <div class="flex min-w-0 items-center gap-2.5">
@@ -127,7 +127,7 @@ onBeforeUnmount(() => {
         <input
           v-model="searchQuery"
           type="search"
-          class="h-10 w-full border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-900"
+          class="field-input h-10 w-full rounded-xl py-2 pl-9 pr-3 text-sm placeholder:text-slate-400"
           placeholder="Search every component"
           aria-label="Search components"
         />
@@ -144,7 +144,7 @@ onBeforeUnmount(() => {
 
       <VueDraggable
         v-model="visiblePaletteItems"
-        class="grid content-start gap-2"
+        class="grid grid-cols-2 content-start gap-2"
         :group="{ name: 'naiven-components', pull: 'clone', put: false }"
         :sort="false"
         :clone="clonePaletteItem"
@@ -157,14 +157,18 @@ onBeforeUnmount(() => {
           v-for="item in visiblePaletteItems"
           :key="item.type"
           type="button"
-          class="group flex min-h-16 flex-col items-start justify-between border border-slate-200 bg-slate-50 px-3 py-2.5 text-left transition duration-150 hover:-translate-y-px hover:border-emerald-400 hover:bg-emerald-50 hover:shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:hover:border-emerald-500 dark:hover:bg-slate-900"
+          class="palette-card group flex min-h-[5.5rem] flex-col items-start justify-between px-3 py-2.5 text-left"
           @click="handleItemClick(item.type)"
         >
           <span class="flex w-full items-start justify-between gap-2">
-            <span class="text-sm font-medium text-slate-800 dark:text-slate-100">{{ item.label }}</span>
+            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">{{ item.label.slice(0, 2) }}</span>
+            <span v-if="item.source === 'plugin'" class="shrink-0 rounded-full bg-violet-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-violet-600 dark:text-violet-300">plugin</span>
+          </span>
+          <span class="mt-1.5 flex w-full items-start justify-between gap-2">
+            <span class="text-[13px] font-medium leading-tight text-slate-800 dark:text-slate-100">{{ item.label }}</span>
             <span
               v-if="item.configured"
-              class="shrink-0 border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300"
+              class="shrink-0 rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300"
             >
               ready
             </span>
@@ -176,7 +180,7 @@ onBeforeUnmount(() => {
 
         <div
           v-if="visiblePaletteItems.length === 0"
-          class="border border-dashed border-slate-300 bg-slate-50 px-3 py-7 text-center text-xs leading-5 text-slate-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400"
+          class="col-span-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-7 text-center text-xs leading-5 text-slate-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400"
         >
           No components match that search.
         </div>
@@ -184,7 +188,7 @@ onBeforeUnmount(() => {
 
       <button
         v-if="!hasSearchQuery"
-        class="mt-3 flex w-full items-center justify-center gap-1.5 border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-600 transition hover:border-emerald-400 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-300"
+        class="palette-card mt-3 flex w-full items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-600 dark:text-slate-300"
         type="button"
         @click="showAllComponents = !showAllComponents"
       >
