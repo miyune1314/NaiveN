@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount } from 'vue'
+import { NAlert } from 'naive-ui/es/alert'
 
 import { componentRegistry } from '../core/registry'
 import {
@@ -130,20 +131,7 @@ function parseScale(style?: SchemaStyle): number {
 }
 
 function handleClass(handle: ResizeHandle): string {
-  const base =
-    'pointer-events-auto absolute z-20 h-3 w-3 border border-emerald-600 bg-white shadow-sm dark:bg-slate-950'
-  const positions: Record<ResizeHandle, string> = {
-    nw: '-left-1.5 -top-1.5 cursor-nwse-resize',
-    n: 'left-1/2 -top-1.5 -translate-x-1/2 cursor-ns-resize',
-    ne: '-right-1.5 -top-1.5 cursor-nesw-resize',
-    e: '-right-1.5 top-1/2 -translate-y-1/2 cursor-ew-resize',
-    se: '-bottom-1.5 -right-1.5 cursor-nwse-resize',
-    s: '-bottom-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize',
-    sw: '-bottom-1.5 -left-1.5 cursor-nesw-resize',
-    w: '-left-1.5 top-1/2 -translate-y-1/2 cursor-ew-resize',
-  }
-
-  return `${base} ${positions[handle]}`
+  return `resize-handle resize-handle-${handle}`
 }
 
 function cursorForHandle(handle: ResizeHandle): string {
@@ -247,7 +235,7 @@ onBeforeUnmount(() => {
 <template>
   <span
     v-if="textNode"
-    class="block min-h-6 whitespace-pre-wrap text-left text-sm text-slate-700 dark:text-slate-200"
+    class="text-node"
     :class="textNode.style?.class"
     :style="inlineStyle(textNode.style)"
     :data-schema-id="textNode.id"
@@ -258,11 +246,8 @@ onBeforeUnmount(() => {
 
   <div
     v-else-if="componentNode && metadata"
-    class="relative min-w-0"
-    :class="[
-      componentNode.style?.class,
-      isSelected ? 'ring-2 ring-emerald-500 ring-offset-2 dark:ring-offset-slate-900' : 'ring-1 ring-transparent hover:ring-slate-300 dark:hover:ring-slate-600',
-    ]"
+    class="node-frame"
+    :class="[componentNode.style?.class, { 'is-selected': isSelected }]"
     :style="inlineStyle(componentNode.style)"
     :data-schema-id="componentNode.id"
     @click.stop="handleSelect"
@@ -284,11 +269,7 @@ onBeforeUnmount(() => {
       </component>
     </div>
 
-    <div
-      v-if="isSelected"
-      class="pointer-events-none absolute inset-0 z-10"
-      aria-hidden="true"
-    >
+    <div v-if="isSelected" class="resize-overlay" aria-hidden="true">
       <button
         v-for="handle in resizeHandles"
         :key="handle"
@@ -300,10 +281,136 @@ onBeforeUnmount(() => {
     </div>
   </div>
 
-  <div
-    v-else
-    class="border border-dashed border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300"
-  >
+  <NAlert v-else type="error" :show-icon="false">
     Unknown component: {{ node.type }}
-  </div>
+  </NAlert>
 </template>
+
+<style scoped>
+.text-node {
+  display: block;
+  min-height: 24px;
+  white-space: pre-wrap;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--naiven-text-1);
+}
+
+.node-frame {
+  position: relative;
+  min-width: 0;
+  outline: 1px solid transparent;
+  outline-offset: 2px;
+}
+
+.node-frame:hover {
+  outline-color: var(--naiven-border);
+}
+
+.node-frame.is-selected,
+.node-frame.is-selected:hover {
+  outline: 1px solid var(--naiven-primary);
+}
+
+.resize-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.resize-handle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border: 1px solid var(--naiven-primary);
+  border-radius: 1px;
+  background: var(--naiven-card);
+  pointer-events: auto;
+}
+
+.resize-handle-nw {
+  left: -7px;
+  top: -7px;
+  cursor: nwse-resize;
+}
+
+.resize-handle-n {
+  left: 50%;
+  top: -7px;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.resize-handle-ne {
+  right: -7px;
+  top: -7px;
+  cursor: nesw-resize;
+}
+
+.resize-handle-e {
+  right: -7px;
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.resize-handle-se {
+  right: -7px;
+  bottom: -7px;
+  cursor: nwse-resize;
+}
+
+.resize-handle-s {
+  left: 50%;
+  bottom: -7px;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.resize-handle-sw {
+  left: -7px;
+  bottom: -7px;
+  cursor: nesw-resize;
+}
+
+.resize-handle-w {
+  left: -7px;
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+@media (pointer: coarse) {
+  .resize-handle {
+    width: 16px;
+    height: 16px;
+  }
+
+  .resize-handle-nw,
+  .resize-handle-w,
+  .resize-handle-sw {
+    left: -10px;
+  }
+
+  .resize-handle-ne,
+  .resize-handle-e,
+  .resize-handle-se {
+    right: -10px;
+  }
+
+  .resize-handle-nw,
+  .resize-handle-n,
+  .resize-handle-ne {
+    top: -10px;
+  }
+
+  .resize-handle-sw,
+  .resize-handle-s,
+  .resize-handle-se {
+    bottom: -10px;
+  }
+}
+</style>
