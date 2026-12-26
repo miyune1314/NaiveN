@@ -1,70 +1,11 @@
 @import 'tailwindcss';
 
-@custom-variant dark (&:where(.dark, .dark *));
-
-:root {
-  --naiven-accent: #18a058;
-  --naiven-ink: #172033;
-  --naiven-canvas: #edf2f7;
-  font-family:
-    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
-    sans-serif;
-  color: #172033;
-  background: #f5f7fb;
-  color-scheme: light;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-html.dark {
-  color: #e8eaed;
-  background: #202124;
-  color-scheme: dark;
-}
-
-html.dark .dark\:bg-slate-950 {
-  background-color: #202124;
-}
-
-html.dark .dark\:bg-slate-900 {
-  background-color: #292a2d;
-}
-
-html.dark .dark\:border-slate-800,
-html.dark .dark\:border-slate-700 {
-  border-color: #3c4043;
-}
-
-html.dark .dark\:text-slate-50,
-html.dark .dark\:text-slate-100,
-html.dark .dark\:text-slate-200 {
-  color: #e8eaed;
-}
-
-html.dark .dark\:text-slate-300,
-html.dark .dark\:text-slate-400,
-html.dark .dark\:text-slate-500 {
-  color: #9aa0a6;
-}
-
-html.dark .dark\:placeholder\:text-slate-500::placeholder {
-  color: #9aa0a6;
-}
-
-html.dark .dark\:hover\:bg-slate-900:hover,
-html.dark .dark\:focus\:bg-slate-900:focus {
-  background-color: #303134;
-}
-
-html.dark .dark\:hover\:ring-slate-600:hover {
-  --tw-ring-color: #5f6368;
-}
-
-html.dark .dark\:ring-offset-slate-900 {
-  --tw-ring-offset-color: #292a2d;
-}
+/*
+ * Builder chrome follows the Naive UI documentation site: flat surfaces,
+ * hairline borders and theme tokens only. The --naiven-* variables are
+ * bound from useThemeVars() in BuilderShell, so light/dark both come from
+ * the Naive theme instead of hand-written color overrides.
+ */
 
 * {
   box-sizing: border-box;
@@ -81,6 +22,13 @@ body,
 
 body {
   overflow: hidden;
+  font-family:
+    v-sans, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif,
+    'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 button,
@@ -96,54 +44,18 @@ button {
 
 button:focus-visible,
 [tabindex='0']:focus-visible {
-  outline: 2px solid #18a058;
-  outline-offset: 2px;
+  outline: 2px solid var(--naiven-primary, #18a058);
+  outline-offset: 1px;
 }
 
+/* Drag-and-drop feedback (vue-draggable-plus / SortableJS classes). */
 .sortable-ghost {
-  opacity: 0.45;
-  background: #dff5e9;
+  opacity: 0.5;
+  background: var(--naiven-hover, rgb(0 0 0 / 0.04));
 }
 
 .sortable-chosen {
   cursor: grabbing;
-}
-
-.canvas-grid {
-  background-color: var(--naiven-canvas);
-  background-image: radial-gradient(rgb(100 116 139 / 0.26) 0.75px, transparent 0.75px);
-  background-position: -1px -1px;
-  background-size: 18px 18px;
-}
-
-html.dark .canvas-grid {
-  background-color: #161c24;
-  background-image: radial-gradient(rgb(148 163 184 / 0.16) 0.75px, transparent 0.75px);
-}
-
-* {
-  scrollbar-color: #cbd5e1 transparent;
-  scrollbar-width: thin;
-}
-
-html.dark * {
-  scrollbar-color: #475569 transparent;
-}
-
-*::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-*::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
-  border-radius: 999px;
-  background-clip: content-box;
-  background-color: #cbd5e1;
-}
-
-html.dark *::-webkit-scrollbar-thumb {
-  background-color: #475569;
 }
 
 @media (prefers-reduced-motion: reduce) {

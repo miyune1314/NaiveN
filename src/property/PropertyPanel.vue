@@ -1,7 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { CloseOutline, OptionsOutline } from '@vicons/ionicons5'
+import { ChevronForwardOutline } from '@vicons/ionicons5'
+import { NAlert } from 'naive-ui/es/alert'
+import { NButton } from 'naive-ui/es/button'
+import { NDescriptions, NDescriptionsItem } from 'naive-ui/es/descriptions'
+import { NEmpty } from 'naive-ui/es/empty'
+import { NForm, NFormItem } from 'naive-ui/es/form'
 import { NIcon } from 'naive-ui/es/icon'
+import { NInput } from 'naive-ui/es/input'
+import { NInputNumber } from 'naive-ui/es/input-number'
+import { NScrollbar } from 'naive-ui/es/scrollbar'
+import { NSelect } from 'naive-ui/es/select'
+import { NSlider } from 'naive-ui/es/slider'
+import { NSpin } from 'naive-ui/es/spin'
+import { NSwitch } from 'naive-ui/es/switch'
 
 import { componentRegistry } from '../core/registry'
 import {
@@ -167,53 +179,51 @@ function clampScale(value: number): number {
   return Math.min(Math.max(value, 0.25), 3)
 }
 
-function handleScaleInput(event: Event): void {
-  if (!selectedNode.value) {
+function handleScaleUpdate(value: number | null): void {
+  if (!selectedNode.value || value === null || Number.isNaN(value)) {
     return
   }
 
-  const scale = clampScale(Number((event.target as HTMLInputElement).value))
-
   store.updateNodeStyle(selectedNode.value.id, {
-    transform: `scale(${scale})`,
+    transform: `scale(${clampScale(value)})`,
     transformOrigin: 'top left',
   })
 }
 
-function handleTextInput(event: Event): void {
+function handleTextUpdate(value: string): void {
   if (!textNode.value) {
     return
   }
 
-  store.updateTextNode(textNode.value.id, (event.target as HTMLTextAreaElement).value)
+  store.updateTextNode(textNode.value.id, value)
 }
 
-function handleStringInput(field: PropertySchema, event: Event): void {
+function handleStringUpdate(field: PropertySchema, value: string): void {
   if (!componentNode.value) {
     return
   }
 
-  updateProp(componentNode.value, field, (event.target as HTMLInputElement).value)
+  updateProp(componentNode.value, field, value)
 }
 
-function handleNumberInput(field: PropertySchema, event: Event): void {
+function handleNumberUpdate(field: PropertySchema, value: number | null): void {
+  if (!componentNode.value || value === null || Number.isNaN(value)) {
+    return
+  }
+
+  updateProp(componentNode.value, field, value)
+}
+
+function handleBooleanUpdate(field: PropertySchema, value: boolean): void {
   if (!componentNode.value) {
     return
   }
 
-  const value = Number((event.target as HTMLInputElement).value)
-
-  if (!Number.isNaN(value)) {
-    updateProp(componentNode.value, field, value)
-  }
+  updateProp(componentNode.value, field, value)
 }
 
-function handleBooleanInput(field: PropertySchema, event: Event): void {
-  if (!componentNode.value) {
-    return
-  }
-
-  updateProp(componentNode.value, field, (event.target as HTMLInputElement).checked)
+function selectOptions(field: PropertySchema): { label: string; value: string }[] {
+  return (field.options ?? []).map((option) => ({ label: option, value: option }))
 }
 
 function formatJsonValue(field: PropertySchema): string {
@@ -224,10 +234,10 @@ function formatJsonValue(field: PropertySchema): string {
   return JSON.stringify(getPropValue(field), null, 2)
 }
 
-function handleJsonInput(field: PropertySchema, event: Event): void {
+function handleJsonUpdate(field: PropertySchema, value: string): void {
   jsonDrafts.value = {
     ...jsonDrafts.value,
-    [field.name]: (event.target as HTMLTextAreaElement).value,
+    [field.name]: value,
   }
 }
 
@@ -255,184 +265,286 @@ function commitJsonInput(field: PropertySchema): void {
 </script>
 
 <template>
-  <aside class="flex min-h-0 flex-col border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-    <header class="border-b border-slate-200 px-4 py-4 dark:border-slate-800">
-      <div class="flex items-start justify-between gap-3">
-        <div class="flex min-w-0 items-center gap-2.5">
-          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-            <NIcon aria-hidden="true" size="17"><OptionsOutline /></NIcon>
-          </div>
-          <div class="min-w-0">
-            <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-600 dark:text-emerald-400">Inspector</p>
-            <h2 class="truncate text-sm font-semibold text-slate-900 dark:text-slate-50">
-              {{ selectedLabel }}
-            </h2>
-          </div>
-        </div>
-        <button
-          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-          type="button"
+  <aside class="panel">
+    <header class="panel-header">
+      <div class="panel-title-row">
+        <h2 class="panel-title">Inspector</h2>
+        <NButton
+          quaternary
+          size="small"
           aria-label="Hide inspector"
           title="Hide inspector"
           @click="emit('close')"
         >
-          <NIcon aria-hidden="true" size="16"><CloseOutline /></NIcon>
-        </button>
+          <template #icon>
+            <NIcon aria-hidden="true"><ChevronForwardOutline /></NIcon>
+          </template>
+        </NButton>
       </div>
-      <p class="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
-        {{ selectedNode ? 'Adjust the selected node without leaving the canvas.' : 'Select a node on the canvas to edit it.' }}
+      <p class="panel-description">
+        {{
+          selectedNode
+            ? `${selectedLabel} — edit the selected node without leaving the canvas.`
+            : 'Select a node on the canvas to edit it.'
+        }}
       </p>
     </header>
 
-    <div class="min-h-0 flex-1 overflow-y-auto p-4">
-      <div v-if="selectedNode" class="mb-4 border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
-        <div class="flex items-center justify-between gap-3">
-          <div>
-            <label class="text-xs font-semibold text-slate-700 dark:text-slate-200" for="node-scale">Scale</label>
-            <p class="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">Visual size on the canvas</p>
-          </div>
-          <input
-            class="h-8 w-16 border border-slate-200 bg-white px-2 text-right text-xs text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            type="number"
-            min="0.25"
-            max="3"
-            step="0.05"
-            :value="selectedScale"
-            @change="handleScaleInput"
-          />
-        </div>
-        <input
-          id="node-scale"
-          class="mt-3 w-full accent-emerald-600"
-          type="range"
-          min="0.25"
-          max="3"
-          step="0.05"
-          :value="selectedScale"
-          @input="handleScaleInput"
-        />
-      </div>
-
-      <div v-if="textNode" class="grid gap-3">
-        <label class="grid gap-1.5">
-          <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Content</span>
-          <textarea
-            class="min-h-24 resize-y border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            :value="textNode.value"
-            @input="handleTextInput"
-          />
-        </label>
-      </div>
-
-      <div v-else-if="componentNode" class="grid gap-4">
-        <div class="border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
-          <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Schema node
-          </p>
-          <p class="mt-2 break-all font-mono text-xs text-slate-700 dark:text-slate-200">
-            {{ componentNode.id }}
-          </p>
-          <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            Props source: {{ propsSourceLabel }}
-          </p>
-        </div>
-
-        <div v-if="isLoadingProps" class="text-xs text-slate-500 dark:text-slate-400">
-          Loading props...
-        </div>
-
-        <div v-else-if="loadError" class="border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">
-          {{ loadError }}
-        </div>
-
-        <div v-else-if="activePropsSchema.length" class="grid gap-3">
-          <label
-            v-for="field in activePropsSchema"
-            :key="field.name"
-            class="grid gap-1.5"
+    <NScrollbar class="panel-scroll">
+      <div class="panel-body">
+        <template v-if="selectedNode">
+          <NDescriptions
+            class="node-meta"
+            label-placement="left"
+            bordered
+            size="small"
+            :column="1"
           >
-            <span class="flex items-center justify-between gap-2">
-              <span class="text-xs font-medium text-slate-600 dark:text-slate-300">
-                {{ field.label }}
-              </span>
-              <span class="font-mono text-[10px] text-slate-400">{{ field.name }}</span>
-            </span>
+            <NDescriptionsItem label="Type">
+              <span class="mono">{{ selectedNode.type }}</span>
+            </NDescriptionsItem>
+            <NDescriptionsItem label="ID">
+              <span class="mono node-id" :title="selectedNode.id">{{ selectedNode.id }}</span>
+            </NDescriptionsItem>
+            <NDescriptionsItem v-if="componentNode" label="Props">
+              {{ propsSourceLabel }}
+            </NDescriptionsItem>
+          </NDescriptions>
 
-            <input
-              v-if="field.type === 'text'"
-              class="h-9 border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              type="text"
-              :value="String(getPropValue(field))"
-              @input="handleStringInput(field, $event)"
+          <NForm label-placement="top" :show-feedback="false">
+            <NFormItem label="Scale">
+              <div class="scale-row">
+                <NSlider
+                  class="scale-slider"
+                  :value="selectedScale"
+                  :min="0.25"
+                  :max="3"
+                  :step="0.05"
+                  @update:value="handleScaleUpdate"
+                />
+                <NInputNumber
+                  class="scale-input"
+                  size="small"
+                  :value="selectedScale"
+                  :min="0.25"
+                  :max="3"
+                  :step="0.05"
+                  :show-button="false"
+                  @update:value="handleScaleUpdate"
+                />
+              </div>
+            </NFormItem>
+          </NForm>
+        </template>
+
+        <NForm v-if="textNode" label-placement="top" :show-feedback="false">
+          <NFormItem label="Content">
+            <NInput
+              type="textarea"
+              :value="textNode.value"
+              :autosize="{ minRows: 4 }"
+              @update:value="handleTextUpdate"
             />
+          </NFormItem>
+        </NForm>
 
-            <input
-              v-else-if="field.type === 'number'"
-              class="h-9 border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              type="number"
-              :value="Number(getPropValue(field))"
-              @input="handleNumberInput(field, $event)"
-            />
+        <template v-else-if="componentNode">
+          <div v-if="isLoadingProps" class="loading-row">
+            <NSpin size="small" />
+            <span>Loading props…</span>
+          </div>
 
-            <select
-              v-else-if="field.type === 'select'"
-              class="h-9 border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              :value="String(getPropValue(field))"
-              @change="handleStringInput(field, $event)"
+          <NAlert v-else-if="loadError" type="error" :show-icon="false">
+            {{ loadError }}
+          </NAlert>
+
+          <NForm
+            v-else-if="activePropsSchema.length"
+            label-placement="top"
+            :show-feedback="false"
+          >
+            <NFormItem
+              v-for="field in activePropsSchema"
+              :key="field.name"
+              :validation-status="jsonErrors[field.name] ? 'error' : undefined"
+              :feedback="jsonErrors[field.name]"
+              :show-feedback="Boolean(jsonErrors[field.name])"
             >
-              <option
-                v-for="option in field.options"
-                :key="option"
-                :value="option"
-              >
-                {{ option }}
-              </option>
-            </select>
+              <template #label>
+                <span class="field-label">
+                  <span>{{ field.label }}</span>
+                  <span class="mono field-name">{{ field.name }}</span>
+                </span>
+              </template>
 
-            <label
-              v-else-if="field.type === 'boolean'"
-              class="flex h-9 items-center gap-2 border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-            >
-              <input
-                type="checkbox"
-                :checked="Boolean(getPropValue(field))"
-                @change="handleBooleanInput(field, $event)"
+              <NInput
+                v-if="field.type === 'text'"
+                :value="String(getPropValue(field))"
+                @update:value="handleStringUpdate(field, $event)"
               />
-              <span>{{ Boolean(getPropValue(field)) ? 'true' : 'false' }}</span>
-            </label>
 
-            <div v-else class="grid gap-1">
-              <textarea
-                class="min-h-24 resize-y border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              <NInputNumber
+                v-else-if="field.type === 'number'"
+                class="full-width"
+                :value="Number(getPropValue(field))"
+                @update:value="handleNumberUpdate(field, $event)"
+              />
+
+              <NSelect
+                v-else-if="field.type === 'select'"
+                :value="String(getPropValue(field))"
+                :options="selectOptions(field)"
+                @update:value="handleStringUpdate(field, $event)"
+              />
+
+              <span v-else-if="field.type === 'boolean'" class="switch-row">
+                <NSwitch
+                  :value="Boolean(getPropValue(field))"
+                  @update:value="handleBooleanUpdate(field, $event)"
+                />
+                <span class="mono">{{ Boolean(getPropValue(field)) ? 'true' : 'false' }}</span>
+              </span>
+
+              <NInput
+                v-else
+                class="json-input"
+                type="textarea"
                 :value="formatJsonValue(field)"
-                @input="handleJsonInput(field, $event)"
+                :autosize="{ minRows: 4 }"
+                @update:value="handleJsonUpdate(field, $event)"
                 @blur="commitJsonInput(field)"
               />
-              <span
-                v-if="jsonErrors[field.name]"
-                class="text-xs text-rose-600 dark:text-rose-300"
-              >
-                {{ jsonErrors[field.name] }}
-              </span>
-            </div>
-          </label>
-        </div>
+            </NFormItem>
+          </NForm>
 
-        <div v-else class="border border-dashed border-slate-300 bg-slate-50 px-3 py-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400">
-          No editable props discovered.
-        </div>
-      </div>
+          <NEmpty v-else description="No editable props discovered." />
+        </template>
 
-      <div v-else class="flex min-h-56 items-center justify-center border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-700 dark:bg-slate-950">
-        <div class="max-w-44">
-          <div class="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500">
-            <NIcon aria-hidden="true" size="18"><OptionsOutline /></NIcon>
-          </div>
-          <p class="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
-            Select a component on the canvas to inspect its properties.
-          </p>
-        </div>
+        <NEmpty
+          v-else-if="!selectedNode"
+          class="panel-empty"
+          description="Select a component on the canvas to inspect its properties."
+        />
       </div>
-    </div>
+    </NScrollbar>
   </aside>
 </template>
+
+<style scoped>
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--naiven-card);
+}
+
+.panel-header {
+  padding: 20px 20px 8px;
+}
+
+.panel-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--naiven-text-1);
+}
+
+.panel-description {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--naiven-text-3);
+}
+
+.panel-scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.panel-body {
+  padding: 12px 20px 24px;
+}
+
+.node-meta {
+  margin-bottom: 20px;
+}
+
+.mono {
+  font-family: var(--naiven-font-mono);
+  font-size: 12px;
+}
+
+.node-id {
+  display: block;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scale-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.scale-slider {
+  flex: 1;
+  min-width: 0;
+}
+
+.scale-input {
+  width: 76px;
+  flex-shrink: 0;
+}
+
+.field-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.field-name {
+  color: var(--naiven-text-3);
+}
+
+.full-width {
+  width: 100%;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--naiven-text-2);
+}
+
+.json-input :deep(textarea) {
+  font-family: var(--naiven-font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.loading-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--naiven-text-3);
+}
+
+.panel-empty {
+  padding: 48px 0;
+}
+</style>

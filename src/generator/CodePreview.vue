@@ -2,18 +2,20 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { NAlert } from 'naive-ui/es/alert'
 import { NButton } from 'naive-ui/es/button'
+import { useThemeVars } from 'naive-ui/es/composables'
 import { NDrawer, NDrawerContent } from 'naive-ui/es/drawer'
 import { NIcon } from 'naive-ui/es/icon'
 import {
   CheckmarkOutline,
   CloseOutline,
-  CodeSlashOutline,
   CopyOutline,
   DownloadOutline,
 } from '@vicons/ionicons5'
 
 import { generateVueSfc } from './vue'
 import type { PageSchema } from '../core/types'
+
+const themeVars = useThemeVars()
 
 const props = defineProps<{
   page: PageSchema
@@ -65,10 +67,6 @@ async function refreshCode(): Promise<void> {
       isGenerating.value = false
     }
   }
-}
-
-function close(): void {
-  emit('update:show', false)
 }
 
 function resetCopyState(): void {
@@ -158,33 +156,14 @@ onBeforeUnmount(() => {
     :auto-focus="false"
     @update:show="emit('update:show', $event)"
   >
-    <NDrawerContent :native-scrollbar="false">
-      <template #header>
-        <div class="flex min-w-0 items-center gap-3">
-          <div class="flex h-8 w-8 shrink-0 items-center justify-center bg-emerald-600 text-white">
-            <NIcon aria-hidden="true" size="17">
-              <CodeSlashOutline />
-            </NIcon>
-          </div>
-          <div class="min-w-0">
-            <h2 class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Vue SFC
-            </h2>
-            <p class="truncate text-[11px] text-slate-500 dark:text-slate-400">
-              Live output from the current page schema
-            </p>
-          </div>
-        </div>
-      </template>
-
-      <div class="flex min-h-full flex-col gap-3">
-        <div class="flex items-center justify-between gap-3">
-          <span class="text-xs text-slate-500 dark:text-slate-400">
-            {{ isGenerating ? 'Generating...' : 'Generated code' }}
+    <NDrawerContent :native-scrollbar="false" title="Vue SFC">
+      <div class="code-preview">
+        <div class="code-toolbar">
+          <span class="code-status" :style="{ color: themeVars.textColor3 }">
+            {{ isGenerating ? 'Generating…' : 'Generated from the current page schema' }}
           </span>
-          <div class="flex items-center gap-1">
+          <div class="code-actions">
             <NButton
-              quaternary
               size="small"
               :disabled="!code || isGenerating"
               :aria-label="copyTitle"
@@ -198,9 +177,9 @@ onBeforeUnmount(() => {
                   <CopyOutline v-else />
                 </NIcon>
               </template>
+              {{ copyState === 'copied' ? 'Copied' : 'Copy' }}
             </NButton>
             <NButton
-              quaternary
               size="small"
               :disabled="!code || isGenerating"
               aria-label="Download Vue SFC"
@@ -210,17 +189,7 @@ onBeforeUnmount(() => {
               <template #icon>
                 <NIcon aria-hidden="true"><DownloadOutline /></NIcon>
               </template>
-            </NButton>
-            <NButton
-              quaternary
-              size="small"
-              aria-label="Close code preview"
-              title="Close code preview"
-              @click="close"
-            >
-              <template #icon>
-                <NIcon aria-hidden="true"><CloseOutline /></NIcon>
-              </template>
+              Download
             </NButton>
           </div>
         </div>
@@ -231,13 +200,62 @@ onBeforeUnmount(() => {
 
         <div
           v-else
-          class="min-h-0 flex-1 overflow-auto border border-slate-200 bg-[#1f2023] dark:border-[#3c4043]"
+          class="code-block"
+          :style="{
+            backgroundColor: themeVars.codeColor,
+            borderColor: themeVars.dividerColor,
+            borderRadius: themeVars.borderRadius,
+            color: themeVars.textColor1,
+            fontFamily: themeVars.fontFamilyMono,
+          }"
         >
-          <pre
-            class="m-0 min-h-full whitespace-pre p-4 text-[12px] leading-6 text-[#e8eaed]"
-          ><code>{{ code }}</code></pre>
+          <pre class="code-text"><code>{{ code }}</code></pre>
         </div>
       </div>
     </NDrawerContent>
   </NDrawer>
 </template>
+
+<style scoped>
+.code-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100%;
+}
+
+.code-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.code-status {
+  font-size: 13px;
+}
+
+.code-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.code-block {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid;
+}
+
+.code-text {
+  margin: 0;
+  min-height: 100%;
+  padding: 16px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre;
+}
+</style>
