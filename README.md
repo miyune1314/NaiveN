@@ -8,6 +8,8 @@
   A visual low-code page builder for Vue 3, Naive UI, and TailwindCSS.
 </p>
 
+**Live demo:** https://naiven.zakonet.workers.dev
+
 NaiveN lets users drag Naive UI components onto a canvas, edit component props, preview the page, and export Vue 3 Single File Component code. The project is early, but the base architecture is already built around JSON schema, a component registry, recursive rendering, and editable component state.
 
 > [!NOTE]
@@ -24,6 +26,8 @@ NaiveN lets users drag Naive UI components onto a canvas, edit component props, 
 - Dark and light theme switching.
 - Window-style component resizing and schema-backed scale controls.
 - Page building blocks such as layout, top bar, tabs, page header, menu, card, space, button, and input.
+- Plugin API for third-party components, custom property editors, and generator hooks (see `docs/plugin-api.md`).
+- Device preview widths (desktop / tablet / mobile) on the canvas.
 
 ## Tech stack
 
