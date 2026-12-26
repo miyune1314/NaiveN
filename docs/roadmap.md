@@ -39,13 +39,14 @@ Status: built.
 
 ## v0.4
 
-Status: planned.
+Status: built.
 
-- Plugin API
-- Third-party component registration
-- Custom property editor hooks
-- Component package metadata
-- Generator extension hooks
+- Plugin API (`definePlugin` / `installPlugin` / `uninstallPlugin`)
+- Third-party component registration with palette categories
+- Custom property editor hooks (plus a built-in color editor)
+- Component package metadata (`importSource`, `importKind`, `tagName`)
+- Generator extension hooks (import/tag resolution, node and source transforms)
+- Bundled example plugin and an online demo deployment
 
 ## v1.0
 

@@ -154,10 +154,10 @@ watch(
 
 <template>
   <NConfigProvider :theme="naiveTheme">
-    <main class="flex h-dvh min-h-0 flex-col overflow-hidden bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <header class="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 sm:px-5 dark:border-slate-800 dark:bg-slate-900">
+    <main class="flex h-dvh min-h-0 flex-col overflow-hidden bg-slate-100 text-slate-900 dark:bg-[#0d1015] dark:text-slate-100">
+      <header class="glass-bar z-40 flex h-14 shrink-0 items-center justify-between gap-3 border-b px-3 sm:px-4">
         <div class="flex min-w-0 items-center gap-3">
-          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-emerald-600 text-sm font-bold text-white shadow-[0_6px_16px_rgb(5_150_105_/_0.28)]">
+          <div class="logo-mark flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white">
             N
           </div>
           <div class="min-w-0">
@@ -166,9 +166,12 @@ watch(
           </div>
           <div class="hidden min-w-0 border-l border-slate-200 pl-3 lg:block dark:border-slate-700">
             <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">Workspace</p>
-            <p class="max-w-52 truncate text-xs font-medium text-slate-600 dark:text-slate-300">
-              {{ store.page.value.name }}
-            </p>
+            <input
+              class="w-44 truncate rounded-md bg-transparent px-1 py-0.5 text-xs font-medium text-slate-600 outline-none transition hover:bg-slate-100 focus:bg-white focus:ring-2 focus:ring-emerald-500/40 dark:text-slate-300 dark:hover:bg-slate-800 dark:focus:bg-slate-900"
+              :value="store.page.value.name"
+              aria-label="Page name"
+              @change="store.renamePage(($event.target as HTMLInputElement).value)"
+            />
           </div>
         </div>
 
@@ -267,12 +270,14 @@ watch(
       </header>
 
       <div class="relative flex min-h-0 flex-1 overflow-hidden">
+        <Transition name="panel-left">
         <ComponentPanel
           v-if="isLibraryOpen"
           class="absolute inset-y-0 left-0 z-30 w-[min(21rem,calc(100vw-1rem))] shrink-0 shadow-2xl lg:relative lg:inset-auto lg:w-72 lg:shadow-none"
           @add="addComponent"
           @close="closeLibrary"
         />
+        </Transition>
 
         <button
           v-if="isPanelOverlayVisible"
@@ -289,11 +294,13 @@ watch(
           @toggle-inspector="toggleInspector"
         />
 
+        <Transition name="panel-right">
         <PropertyPanel
           v-if="isInspectorOpen"
           class="absolute inset-y-0 right-0 z-30 w-[min(21rem,calc(100vw-1rem))] shrink-0 shadow-2xl lg:relative lg:inset-auto lg:w-80 lg:shadow-none"
           @close="closeInspector"
         />
+        </Transition>
       </div>
 
       <CodePreview

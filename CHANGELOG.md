@@ -19,11 +19,12 @@ This project follows Conventional Commits. Release entries should group changes 
 - Monaco-based code preview with Prettier formatting.
 - Unit tests for the schema helpers and Vue SFC generator (Vitest), run in CI.
 - Dependabot configuration for npm and GitHub Actions updates.
+- Plugin API: third-party component registration, custom property editors,
+  generator hooks, and a bundled example plugin (see `docs/plugin-api.md`).
+- Online demo deployment on Cloudflare Workers (static assets).
 
 ### Changed
 
-- Dark theme uses a Chrome-like gray palette.
-
-### Planned
-
-- Plugin API for third-party component registration.
+- Builder UI redesign: glass top bar, two-column component cards, device
+  preview widths (desktop / tablet / mobile), browser-chrome canvas frame,
+  panel slide transitions, and an editable page name.

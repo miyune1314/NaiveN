@@ -51,7 +51,7 @@ export interface PageSchema {
   children: SchemaNode[]
 }
 
-export type PropertyEditorType = 'text' | 'number' | 'boolean' | 'select' | 'json'
+export type PropertyEditorType = 'text' | 'number' | 'boolean' | 'select' | 'json' | 'color' | 'custom'
 
 export interface PropertySchema {
   name: string
@@ -59,6 +59,9 @@ export interface PropertySchema {
   type: PropertyEditorType
   options?: readonly string[]
   defaultValue?: unknown
+  /** Custom editor id registered by a plugin (type: 'custom'). */
+  editor?: string
+  placeholder?: string
 }
 
 export interface ComponentMetadata {
@@ -71,7 +74,16 @@ export interface ComponentMetadata {
   defaultProps: SchemaProps
   createChildren?: () => SchemaNode[]
   configured: boolean
-  source: 'naive-ui' | 'custom'
+  source: 'naive-ui' | 'custom' | 'plugin'
+  /** Palette grouping, e.g. 'Layout', 'Plugin'. */
+  category?: string
+  /** Plugin that registered this component, when source is 'plugin'. */
+  pluginName?: string
+  /** Module the generator imports this component from. */
+  importSource?: string
+  importKind?: 'named' | 'default'
+  /** Tag name used by the generator (defaults to kebab-case of name). */
+  tagName?: string
 }
 
 export interface ComponentPaletteItem {
@@ -79,10 +91,12 @@ export interface ComponentPaletteItem {
   label: string
   description: string
   configured: boolean
+  category: string
+  source: ComponentMetadata['source']
 }
 
 export type ComponentMetadataOverride = Partial<
-  Omit<ComponentMetadata, 'name' | 'component' | 'configured' | 'source'>
+  Omit<ComponentMetadata, 'name' | 'component' | 'configured' | 'source' | 'pluginName'>
 > & {
   label?: string
   description?: string

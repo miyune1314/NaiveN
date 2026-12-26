@@ -93,6 +93,11 @@ function replaceRootNodes(nodes: SchemaNode[]): void {
   page.value.children = nodes
 }
 
+function renamePage(name: string): void {
+  const trimmed = name.trim()
+  if (trimmed) page.value.name = trimmed
+}
+
 function reset(): void {
   page.value = createPageSchema('Untitled page')
   selectedNodeId.value = null
@@ -114,6 +119,7 @@ export function useBuilderStore() {
     updateTextNode,
     updateNodeStyle,
     replaceRootNodes,
+    renamePage,
     undo,
     redo,
     reset,
