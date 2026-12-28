@@ -10,6 +10,13 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # vue-tsc/@volar do not support TypeScript 7 yet (peer "<7";
+      # build crashes resolving typescript/lib/tsc). Revisit when
+      # vue-tsc ships TypeScript 7 support.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
   - package-ecosystem: github-actions
     directory: /
     schedule:
