@@ -19,6 +19,7 @@ import {
   ArrowRedo,
   ArrowUndo,
   CodeSlashOutline,
+  CopyOutline,
   LayersOutline,
   MoonOutline,
   OptionsOutline,
@@ -133,9 +134,45 @@ function closePanelOverlay(): void {
   }
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false
+  }
+
+  return (
+    target.isContentEditable ||
+    target.tagName === 'INPUT' ||
+    target.tagName === 'TEXTAREA' ||
+    target.tagName === 'SELECT' ||
+    target.closest('.monaco-editor') !== null
+  )
+}
+
 function handleKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     closePanelOverlay()
+    return
+  }
+
+  // Leave typing (inspector fields, Monaco) and its own undo alone.
+  if (isEditableTarget(event.target)) {
+    return
+  }
+
+  const mod = event.metaKey || event.ctrlKey
+  const key = event.key.toLowerCase()
+
+  if (mod && key === 'z' && !event.shiftKey) {
+    event.preventDefault()
+    store.undo()
+  } else if (mod && (key === 'y' || (key === 'z' && event.shiftKey))) {
+    event.preventDefault()
+    store.redo()
+  } else if (mod && key === 'd') {
+    event.preventDefault()
+    store.duplicateSelectedNode()
+  } else if (event.key === 'Delete' || event.key === 'Backspace') {
+    store.removeSelectedNode()
   }
 }
 
@@ -219,7 +256,7 @@ watch(isDesktopLayout, (isDesktop) => {
             quaternary
             :disabled="!store.canUndo.value"
             aria-label="Undo"
-            title="Undo"
+            title="Undo (Ctrl+Z)"
             @click="store.undo"
           >
             <template #icon>
@@ -230,7 +267,7 @@ watch(isDesktopLayout, (isDesktop) => {
             quaternary
             :disabled="!store.canRedo.value"
             aria-label="Redo"
-            title="Redo"
+            title="Redo (Ctrl+Shift+Z)"
             @click="store.redo"
           >
             <template #icon>
@@ -242,8 +279,19 @@ watch(isDesktopLayout, (isDesktop) => {
         <NButton
           quaternary
           :disabled="!store.selectedNode.value"
+          aria-label="Duplicate selected component"
+          title="Duplicate selected component (Ctrl+D)"
+          @click="store.duplicateSelectedNode"
+        >
+          <template #icon>
+            <NIcon size="18" aria-hidden="true"><CopyOutline /></NIcon>
+          </template>
+        </NButton>
+        <NButton
+          quaternary
+          :disabled="!store.selectedNode.value"
           aria-label="Delete selected component"
-          title="Delete selected component"
+          title="Delete selected component (Delete)"
           @click="store.removeSelectedNode"
         >
           <template #icon>

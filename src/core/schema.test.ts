@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { isTextSchemaNode } from './types'
+import { isComponentSchemaNode, isTextSchemaNode } from './types'
 import {
   cloneSchemaValue,
   createComponentNode,
   createPageSchema,
   createSchemaId,
   createTextNode,
+  duplicateSchemaNode,
   findSchemaNode,
+  isPageSchema,
   removeSchemaNode,
   updateSchemaNode,
 } from './schema'
@@ -51,6 +53,47 @@ describe('schema helpers', () => {
     expect(removeSchemaNode(tree, leaf.id)).toBe(true)
     expect(findSchemaNode(tree, leaf.id)).toBeUndefined()
     expect(removeSchemaNode(tree, 'missing')).toBe(false)
+  })
+
+  it('duplicates a node after the original with fresh ids', () => {
+    const leaf = createTextNode('Leaf')
+    const card = createComponentNode('NCard', { title: 'A' }, [leaf])
+    const tree = [card, createTextNode('Tail')]
+
+    const copy = duplicateSchemaNode(tree, card.id)
+    expect(copy).toBeDefined()
+    expect(tree).toHaveLength(3)
+    expect(tree[1]).toBe(copy)
+    expect(copy?.id).not.toBe(card.id)
+    if (copy && isComponentSchemaNode(copy)) {
+      expect(copy.props).toEqual({ title: 'A' })
+      expect(copy.children[0].id).not.toBe(leaf.id)
+    }
+
+    const nestedCopy = duplicateSchemaNode(tree, leaf.id)
+    expect(nestedCopy).toBeDefined()
+    expect(card.children).toHaveLength(2)
+    expect(duplicateSchemaNode(tree, 'missing')).toBeUndefined()
+  })
+
+  it('validates persisted page schemas', () => {
+    const page = createPageSchema('Home', [
+      createComponentNode('NButton', { type: 'primary' }, [createTextNode('Go')]),
+    ])
+    expect(isPageSchema(JSON.parse(JSON.stringify(page)))).toBe(true)
+    expect(isPageSchema(null)).toBe(false)
+    expect(isPageSchema({ version: 2, id: 'x', name: 'y', children: [] })).toBe(false)
+    expect(
+      isPageSchema({ version: 1, id: 'x', name: 'y', children: [{ id: 'a', type: 'NCard' }] }),
+    ).toBe(false)
+    expect(
+      isPageSchema({
+        version: 1,
+        id: 'x',
+        name: 'y',
+        children: [{ id: 'a', type: 'text', value: 3 }],
+      }),
+    ).toBe(false)
   })
 
   it('deep-clones schema values', () => {
