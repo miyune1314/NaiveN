@@ -22,7 +22,8 @@ NaiveN lets users drag Naive UI components onto a canvas, edit component props, 
 - Component palette with search and drag-and-drop from `vue-draggable-plus`.
 - Canvas rendering through a recursive Vue renderer.
 - Inspector that edits component props from metadata or runtime Naive UI props.
-- Undo and redo for page schema changes through VueUse history.
+- Undo and redo for page schema changes through VueUse history, with keyboard shortcuts (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+D to duplicate, Delete to remove).
+- Autosave to `localStorage`, so refreshing the demo does not lose the page being built.
 - Dark and light theme switching.
 - Window-style component resizing and schema-backed scale controls.
 - Page building blocks such as layout, top bar, tabs, page header, menu, card, space, button, and input.

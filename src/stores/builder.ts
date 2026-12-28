@@ -1,11 +1,13 @@
 import { useRefHistory } from '@vueuse/core'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { componentRegistry } from '../core/registry'
 import {
   cloneSchemaValue,
   createPageSchema,
+  duplicateSchemaNode,
   findSchemaNode,
+  isPageSchema,
   removeSchemaNode,
   updateSchemaNode,
 } from '../core/schema'
@@ -18,7 +20,42 @@ import {
   type SchemaStyle,
 } from '../core/types'
 
-const page = ref<PageSchema>(createPageSchema('Untitled page'))
+const STORAGE_KEY = 'naiven:page:v1'
+
+function loadPersistedPage(): PageSchema {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw)
+      if (isPageSchema(parsed)) {
+        return parsed
+      }
+    }
+  } catch {
+    // Corrupt or unavailable storage: fall through to a fresh page.
+  }
+
+  return createPageSchema('Untitled page')
+}
+
+const page = ref<PageSchema>(loadPersistedPage())
+
+// Autosave so a refresh (or a crashed tab) does not lose the page.
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  page,
+  (value) => {
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(value))
+      } catch {
+        // Storage full/blocked: editing continues without persistence.
+      }
+    }, 300)
+  },
+  { deep: true },
+)
 const selectedNodeId = ref<string | null>(null)
 const { undo, redo, canUndo, canRedo, clear } = useRefHistory(page, {
   deep: true,
@@ -58,6 +95,17 @@ function removeSelectedNode(): void {
   const removed = removeSchemaNode(page.value.children, selectedNodeId.value)
   if (removed) {
     selectedNodeId.value = null
+  }
+}
+
+function duplicateSelectedNode(): void {
+  if (!selectedNodeId.value) {
+    return
+  }
+
+  const copy = duplicateSchemaNode(page.value.children, selectedNodeId.value)
+  if (copy) {
+    selectedNodeId.value = copy.id
   }
 }
 
@@ -102,6 +150,11 @@ function reset(): void {
   page.value = createPageSchema('Untitled page')
   selectedNodeId.value = null
   clear()
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // Nothing to clean up when storage is unavailable.
+  }
 }
 
 export function useBuilderStore() {
@@ -115,6 +168,7 @@ export function useBuilderStore() {
     selectNode,
     addComponent,
     removeSelectedNode,
+    duplicateSelectedNode,
     updateNodeProps,
     updateTextNode,
     updateNodeStyle,
