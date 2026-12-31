@@ -42,20 +42,47 @@ const page = ref<PageSchema>(loadPersistedPage())
 
 // Autosave so a refresh (or a crashed tab) does not lose the page.
 let saveTimer: ReturnType<typeof setTimeout> | undefined
+
+function persistPage(): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(page.value))
+  } catch {
+    // Storage full/blocked: editing continues without persistence.
+  }
+}
+
+function flushAutosave(): void {
+  clearTimeout(saveTimer)
+  saveTimer = undefined
+  persistPage()
+}
+
 watch(
   page,
-  (value) => {
+  () => {
     clearTimeout(saveTimer)
     saveTimer = setTimeout(() => {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(value))
-      } catch {
-        // Storage full/blocked: editing continues without persistence.
-      }
+      saveTimer = undefined
+      persistPage()
     }, 300)
   },
   { deep: true },
 )
+
+// The debounce above leaves a window where the latest edit exists only
+// in memory: refreshing or closing the tab within 300ms of an edit
+// would lose it. Flush synchronously when the page goes away or is
+// hidden (mobile browsers may discard a hidden tab without pagehide).
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushAutosave)
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      flushAutosave()
+    }
+  })
+}
 const selectedNodeId = ref<string | null>(null)
 const { undo, redo, canUndo, canRedo, clear } = useRefHistory(page, {
   deep: true,
