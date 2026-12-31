@@ -26,6 +26,7 @@ import {
   type SchemaValue,
 } from '../core/types'
 import { useBuilderStore } from '../stores/builder'
+import CustomPropertyEditor from './CustomPropertyEditor.vue'
 
 const emit = defineEmits<{
   close: []
@@ -224,8 +225,27 @@ function handleBooleanUpdate(field: PropertySchema, value: boolean): void {
   updateProp(componentNode.value, field, value)
 }
 
-function customEditor(field: PropertySchema) {
-  return field.editor ? getPropertyEditor(field.editor)?.component : undefined
+function hasCustomEditor(field: PropertySchema): boolean {
+  return Boolean(field.editor && getPropertyEditor(field.editor))
+}
+
+function handleCustomEditorUpdate(field: PropertySchema, value: SchemaValue): void {
+  if (!componentNode.value) {
+    return
+  }
+
+  updateProp(componentNode.value, field, value)
+  jsonErrors.value = {
+    ...jsonErrors.value,
+    [field.name]: undefined,
+  }
+}
+
+function handleCustomEditorInvalid(field: PropertySchema): void {
+  jsonErrors.value = {
+    ...jsonErrors.value,
+    [field.name]: 'Value is not JSON-safe',
+  }
 }
 
 function selectOptions(field: PropertySchema): { label: string; value: string }[] {
@@ -421,11 +441,12 @@ function commitJsonInput(field: PropertySchema): void {
                 <span class="mono">{{ Boolean(getPropValue(field)) ? 'true' : 'false' }}</span>
               </span>
 
-              <component
-                :is="customEditor(field)"
-                v-else-if="field.type === 'custom' && customEditor(field)"
-                :value="getPropValue(field)"
-                @update:value="updateProp(componentNode!, field, $event)"
+              <CustomPropertyEditor
+                v-else-if="field.type === 'custom' && hasCustomEditor(field)"
+                :field="field"
+                :model-value="getPropValue(field)"
+                @update:model-value="handleCustomEditorUpdate(field, $event)"
+                @invalid="handleCustomEditorInvalid(field)"
               />
 
               <NInput
