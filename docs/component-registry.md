@@ -15,7 +15,12 @@ interface ComponentMetadata {
   defaultProps: SchemaProps
   createChildren?: () => SchemaNode[]
   configured: boolean
-  source: "naive-ui" | "custom"
+  source: "naive-ui" | "custom" | "plugin"
+  category?: string
+  pluginName?: string
+  importSource?: string
+  importKind?: "named" | "default"
+  tagName?: string
 }
 ```
 
@@ -28,6 +33,8 @@ At build time, the Vite configuration scans Naive UI module declarations from `n
 This keeps the palette broad without embedding every declaration file in the initial browser bundle. Component modules and runtime prop metadata are still loaded only when a component is rendered or inspected.
 
 That gives the palette broad Naive UI coverage without manually listing each component.
+
+`registerNaiveUIComponents()` runs once at module load and is idempotent: calling it again leaves already-registered components untouched, so configured metadata overrides are never replaced by the raw discovered metadata. Palette items without an explicit `category` are grouped by source (`Naive UI`, `Custom`, or `Plugin`).
 
 ## Metadata overrides
 
@@ -78,4 +85,4 @@ registerComponent({
 })
 ```
 
-The future plugin API should wrap this function and add lifecycle hooks, package metadata, and optional generator rules.
+Third-party packages should use the plugin API instead, which wraps registration with lifecycle hooks, package metadata, and generator rules (see [Plugin API](plugin-api.md)).
