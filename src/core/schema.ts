@@ -131,14 +131,26 @@ export function isSchemaValue(value: unknown): value is SchemaValue {
 }
 
 function isSchemaStyle(value: unknown): boolean {
-  return (
-    value === undefined ||
-    (isRecord(value) &&
-      Object.values(value).every(
-        (entry) =>
-          entry === undefined || typeof entry === 'string' || typeof entry === 'number',
-      ))
-  )
+  if (value === undefined) {
+    return true
+  }
+  if (!isRecord(value)) {
+    return false
+  }
+  return Object.entries(value).every(([name, entry]) => {
+    if (entry === undefined) {
+      return true
+    }
+    // `class` is consumed as a string (e.g. trimmed during export), so a
+    // numeric class would crash text-node rendering instead of applying.
+    if (name === 'class') {
+      return typeof entry === 'string'
+    }
+    // Like prop numbers, style numbers must be finite: JSON.parse can
+    // produce Infinity (`1e999`), which JSON.stringify would persist as
+    // null and make the whole page fail validation on the next load.
+    return typeof entry === 'string' || (typeof entry === 'number' && Number.isFinite(entry))
+  })
 }
 
 function isSchemaEvents(value: unknown): boolean {

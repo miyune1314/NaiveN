@@ -123,6 +123,26 @@ describe('schema helpers', () => {
 
     expect(isPageSchema(withNode({ style: 'p-4' }))).toBe(false)
     expect(isPageSchema(withNode({ style: { width: { px: 1 } } }))).toBe(false)
+    // Non-finite style numbers (JSON.parse('1e999') is Infinity) would
+    // persist as null and invalidate the whole page on reload.
+    expect(isPageSchema(withNode({ style: { width: JSON.parse('1e999') } }))).toBe(false)
+    expect(isPageSchema(withNode({ style: { width: Number.NaN } }))).toBe(false)
+    // `class` must be a string; a numeric class crashes text export.
+    expect(isPageSchema(withNode({ style: { class: 42 } }))).toBe(false)
+    expect(
+      isPageSchema({
+        ...base,
+        children: [{ id: 'text-1', type: 'text', value: 'Hi', style: { class: 42 } }],
+      }),
+    ).toBe(false)
+    expect(
+      isPageSchema({
+        ...base,
+        children: [
+          { id: 'text-1', type: 'text', value: 'Hi', style: { width: Number.POSITIVE_INFINITY } },
+        ],
+      }),
+    ).toBe(false)
     expect(isPageSchema(withNode({ events: { click: 42 } }))).toBe(false)
     expect(isPageSchema(withNode({ events: 'click' }))).toBe(false)
     expect(isPageSchema(withNode({ props: { onClick: () => {} } }))).toBe(false)
