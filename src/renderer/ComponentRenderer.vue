@@ -109,6 +109,32 @@ function handleSelect(): void {
   emit('select', props.node.id)
 }
 
+/*
+ * Canvas nodes are click-to-select, which leaves keyboard-only users with
+ * no way to pick a component for the inspector. Make each node focusable
+ * and selectable with Enter/Space, with a label naming what will be
+ * selected. Keys pressed on interactive controls rendered inside the node
+ * (buttons, inputs in the preview) are left alone.
+ */
+const nodeAriaLabel = computed(() => {
+  const name = textNode.value
+    ? `text: ${textNode.value.value.trim().slice(0, 40) || '(empty)'}`
+    : `${metadata.value?.label ?? props.node.type} component`
+
+  return isSelected.value ? `Select ${name} (selected)` : `Select ${name}`
+})
+
+function handleKeydown(event: KeyboardEvent): void {
+  if (event.target !== event.currentTarget) {
+    return
+  }
+
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    handleSelect()
+  }
+}
+
 function handleChildSelect(id: string): void {
   emit('select', id)
 }
@@ -239,7 +265,10 @@ onBeforeUnmount(() => {
     :class="textNode.style?.class"
     :style="inlineStyle(textNode.style)"
     :data-schema-id="textNode.id"
+    tabindex="0"
+    :aria-label="nodeAriaLabel"
     @click.stop="handleSelect"
+    @keydown="handleKeydown"
   >
     {{ textNode.value }}
   </span>
@@ -250,7 +279,10 @@ onBeforeUnmount(() => {
     :class="[componentNode.style?.class, { 'is-selected': isSelected }]"
     :style="inlineStyle(componentNode.style)"
     :data-schema-id="componentNode.id"
+    tabindex="0"
+    :aria-label="nodeAriaLabel"
     @click.stop="handleSelect"
+    @keydown="handleKeydown"
   >
     <div :style="componentContentStyle(componentNode.style)">
       <component
@@ -311,6 +343,13 @@ onBeforeUnmount(() => {
 .node-frame.is-selected,
 .node-frame.is-selected:hover {
   outline: 1px solid var(--naiven-primary);
+}
+
+/* Scoped rules outrank the global [tabindex] focus ring, so restate it. */
+.node-frame:focus-visible,
+.text-node:focus-visible {
+  outline: 2px solid var(--naiven-primary);
+  outline-offset: 1px;
 }
 
 .resize-overlay {
