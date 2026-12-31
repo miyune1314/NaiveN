@@ -70,7 +70,13 @@ export class ComponentRegistry {
       label: metadata.label,
       description: metadata.description,
       configured: metadata.configured,
-      category: metadata.category ?? (metadata.source === 'plugin' ? 'Plugin' : 'Naive UI'),
+      category:
+        metadata.category ??
+        (metadata.source === 'plugin'
+          ? 'Plugin'
+          : metadata.source === 'custom'
+            ? 'Custom'
+            : 'Naive UI'),
       source: metadata.source,
     }))
   }
@@ -323,6 +329,12 @@ async function loadNaivePropsSchema(
 
 export function registerNaiveUIComponents(): void {
   for (const { name, modulePath } of naiveComponentManifest) {
+    // Idempotent: re-registering must not replace metadata that already
+    // carries configured overrides (defaults, props schema, children).
+    if (componentRegistry.hasComponent(name)) {
+      continue
+    }
+
     const component = createAsyncNaiveComponent(name, modulePath)
 
     componentRegistry.upsertComponent(

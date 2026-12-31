@@ -33,6 +33,11 @@ This project follows Conventional Commits. Release entries should group changes 
 - Persisted page validation now checks style, events, JSON-safe prop
   values, and duplicate node ids, so a corrupt saved page falls back to a
   fresh page instead of reaching the canvas.
+- Naive UI component registration is now idempotent: re-running it no
+  longer replaces configured metadata overrides (default props, property
+  schema, starter children) with raw discovered metadata, and custom
+  components are grouped under "Custom" in the palette instead of
+  "Naive UI". Registry behavior is covered by unit tests.
 
 ### Changed
 
