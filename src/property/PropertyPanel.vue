@@ -17,6 +17,7 @@ import { NSwitch } from 'naive-ui/es/switch'
 
 import { componentRegistry } from '../core/registry'
 import { getPropertyEditor } from '../core/plugin'
+import { isSchemaValue } from '../core/schema'
 import {
   isComponentSchemaNode,
   isTextSchemaNode,
@@ -208,7 +209,7 @@ function handleStringUpdate(field: PropertySchema, value: string): void {
 }
 
 function handleNumberUpdate(field: PropertySchema, value: number | null): void {
-  if (!componentNode.value || value === null || Number.isNaN(value)) {
+  if (!componentNode.value || value === null || !Number.isFinite(value)) {
     return
   }
 
@@ -254,7 +255,16 @@ function commitJsonInput(field: PropertySchema): void {
   const raw = jsonDrafts.value[field.name] ?? formatJsonValue(field)
 
   try {
-    const parsed = raw.trim() ? (JSON.parse(raw) as SchemaValue) : null
+    const parsed: unknown = raw.trim() ? JSON.parse(raw) : null
+    // JSON.parse accepts overflowing literals like 1e999, yielding
+    // Infinity, which would silently persist as null. Reject instead.
+    if (!isSchemaValue(parsed)) {
+      jsonErrors.value = {
+        ...jsonErrors.value,
+        [field.name]: 'Numbers must be finite',
+      }
+      return
+    }
     updateProp(componentNode.value, field, parsed)
     jsonErrors.value = {
       ...jsonErrors.value,
