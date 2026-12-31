@@ -69,14 +69,20 @@ npm run preview
 src
 |-- builder
 |   |-- Builder.vue
+|   |-- BuilderShell.vue
 |   |-- Canvas.vue
 |   `-- ComponentPanel.vue
 |-- core
+|   |-- naive-loaders.ts
+|   |-- plugin.ts
 |   |-- registry.ts
 |   |-- schema.ts
 |   `-- types.ts
 |-- generator
+|   |-- CodePreview.vue
 |   `-- vue.ts
+|-- plugins
+|   `-- example-stat.ts
 |-- property
 |   `-- PropertyPanel.vue
 |-- renderer
@@ -116,6 +122,7 @@ The renderer does one job: turn schema nodes into Vue components. Builder-specif
 - [Architecture](docs/architecture.md)
 - [Schema model](docs/schema.md)
 - [Component registry](docs/component-registry.md)
+- [Plugin API](docs/plugin-api.md)
 - [Development guide](docs/development.md)
 - [Roadmap](docs/roadmap.md)
 - [Release guide](docs/release.md)

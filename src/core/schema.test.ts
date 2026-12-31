@@ -96,6 +96,42 @@ describe('schema helpers', () => {
     ).toBe(false)
   })
 
+  it('rejects malformed style, events, props, and duplicate ids', () => {
+    const base = { version: 1, id: 'page-1', name: 'Home' }
+    const node = {
+      id: 'card-1',
+      type: 'NCard',
+      props: { title: 'A' },
+      children: [{ id: 'text-1', type: 'text', value: 'Hi' }],
+    }
+    const withNode = (patch: Record<string, unknown>) => ({
+      ...base,
+      children: [{ ...node, ...patch }],
+    })
+
+    // Valid style/events/props still pass.
+    expect(
+      isPageSchema(
+        withNode({
+          style: { class: 'p-4', width: 320 },
+          events: { click: 'handleClick' },
+          props: { options: [{ label: 'A', value: 1 }], count: null },
+        }),
+      ),
+    ).toBe(true)
+
+    expect(isPageSchema(withNode({ style: 'p-4' }))).toBe(false)
+    expect(isPageSchema(withNode({ style: { width: { px: 1 } } }))).toBe(false)
+    expect(isPageSchema(withNode({ events: { click: 42 } }))).toBe(false)
+    expect(isPageSchema(withNode({ events: 'click' }))).toBe(false)
+    expect(isPageSchema(withNode({ props: { onClick: () => {} } }))).toBe(false)
+    expect(isPageSchema(withNode({ props: { ratio: Number.NaN } }))).toBe(false)
+    expect(isPageSchema(withNode({ id: '' }))).toBe(false)
+    // Duplicate node ids, and a node reusing the page id.
+    expect(isPageSchema({ ...base, children: [node, { ...node }] })).toBe(false)
+    expect(isPageSchema(withNode({ id: 'page-1' }))).toBe(false)
+  })
+
   it('deep-clones schema values', () => {
     const source = { nested: { list: [1, 2] } }
     const copy = cloneSchemaValue(source)

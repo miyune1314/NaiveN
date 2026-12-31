@@ -22,6 +22,17 @@ This project follows Conventional Commits. Release entries should group changes 
 - Plugin API: third-party component registration, custom property editors,
   generator hooks, and a bundled example plugin (see `docs/plugin-api.md`).
 - Online demo deployment on Cloudflare Workers (static assets).
+- Autosave to `localStorage`, node duplication, and keyboard shortcuts
+  (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+D, Delete).
+
+### Fixed
+
+- Plugin `transformNode` generator hooks now run on nested nodes, and
+  dropped or rewritten nodes no longer leave stale imports or
+  event-handler stubs in generated code.
+- Persisted page validation now checks style, events, JSON-safe prop
+  values, and duplicate node ids, so a corrupt saved page falls back to a
+  fresh page instead of reaching the canvas.
 
 ### Changed
 
