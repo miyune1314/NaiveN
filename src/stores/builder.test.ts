@@ -12,6 +12,7 @@ interface Harness {
   fireDocument: (type: string) => void
   setVisibility: (state: string) => void
   renamePage: (name: string) => void
+  store: ReturnType<typeof import('./builder').useBuilderStore>
 }
 
 async function loadStore(): Promise<Harness> {
@@ -55,6 +56,7 @@ async function loadStore(): Promise<Harness> {
       documentStub.visibilityState = state
     },
     renamePage: (name) => store.renamePage(name),
+    store,
   }
 }
 
@@ -113,5 +115,98 @@ describe('builder autosave', () => {
 
     vi.advanceTimersByTime(300)
     expect(storedName(harness)).toBe('Saved by debounce')
+  })
+})
+
+describe('builder undo history', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('coalesces a burst of rapid edits into one undo step', async () => {
+    vi.useFakeTimers()
+    const { store } = await loadStore()
+
+    // A resize drag or typing burst: many mutations in quick succession.
+    for (let step = 1; step <= 60; step += 1) {
+      store.renamePage(`Draft ${step}`)
+      vi.advanceTimersByTime(16)
+    }
+    vi.advanceTimersByTime(500)
+
+    expect(store.canUndo.value).toBe(true)
+    store.undo()
+    expect(store.page.value.name).toBe('Untitled page')
+    expect(store.canUndo.value).toBe(false)
+
+    store.redo()
+    expect(store.page.value.name).toBe('Draft 60')
+  })
+
+  it('undoes a discrete edit immediately, before the burst commits', async () => {
+    vi.useFakeTimers()
+    const { store } = await loadStore()
+
+    store.renamePage('Just renamed')
+    expect(store.canUndo.value).toBe(true)
+
+    store.undo()
+    expect(store.page.value.name).toBe('Untitled page')
+    expect(store.canRedo.value).toBe(true)
+
+    store.redo()
+    expect(store.page.value.name).toBe('Just renamed')
+  })
+
+  it('keeps separate undo steps for edits separated by a quiet period', async () => {
+    vi.useFakeTimers()
+    const { store } = await loadStore()
+
+    store.renamePage('First')
+    vi.advanceTimersByTime(500)
+    store.renamePage('Second')
+    vi.advanceTimersByTime(500)
+
+    store.undo()
+    expect(store.page.value.name).toBe('First')
+    store.undo()
+    expect(store.page.value.name).toBe('Untitled page')
+    expect(store.canUndo.value).toBe(false)
+  })
+
+  it('invalidates redo as soon as a new edit starts after undo', async () => {
+    vi.useFakeTimers()
+    const { store } = await loadStore()
+
+    store.renamePage('Original')
+    vi.advanceTimersByTime(500)
+    store.undo()
+    expect(store.canRedo.value).toBe(true)
+
+    store.renamePage('Replacement')
+    expect(store.canRedo.value).toBe(false)
+
+    // Redo must not discard the pending edit by jumping to the old future.
+    store.redo()
+    expect(store.page.value.name).toBe('Replacement')
+  })
+
+  it('does not resurrect the pre-reset page through undo', async () => {
+    vi.useFakeTimers()
+    const { store } = await loadStore()
+
+    store.renamePage('Before reset')
+    vi.advanceTimersByTime(500)
+    store.reset()
+    expect(store.page.value.name).toBe('Untitled page')
+    expect(store.canUndo.value).toBe(false)
+    expect(store.canRedo.value).toBe(false)
+
+    store.renamePage('After reset')
+    vi.advanceTimersByTime(500)
+    store.undo()
+    expect(store.page.value.name).toBe('Untitled page')
+    expect(store.canUndo.value).toBe(false)
   })
 })

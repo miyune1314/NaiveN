@@ -1,4 +1,4 @@
-import { useRefHistory } from '@vueuse/core'
+import { useManualRefHistory } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 
 import { componentRegistry } from '../core/registry'
@@ -84,11 +84,77 @@ if (typeof document !== 'undefined') {
   })
 }
 const selectedNodeId = ref<string | null>(null)
-const { undo, redo, canUndo, canRedo, clear } = useRefHistory(page, {
-  deep: true,
+
+/*
+ * Undo history with burst coalescing. Continuous edits emit a stream of
+ * mutations — resize drags fire on every pointermove, text and number
+ * fields on every keystroke — so committing each mutation would flood
+ * the 50-entry history (one drag can evict everything before it) and
+ * make undo step through intermediate values pixel by pixel. Instead a
+ * burst commits once, after a short quiet period. Undo/redo flush a
+ * pending burst first, so a discrete edit followed immediately by
+ * Ctrl+Z still undoes in one step, and an edit made after undoing
+ * invalidates redo even before it commits.
+ */
+const HISTORY_COALESCE_MS = 500
+const history = useManualRefHistory(page, {
   clone: true,
   capacity: 50,
 })
+const hasPendingCommit = ref(false)
+let commitTimer: ReturnType<typeof setTimeout> | undefined
+let applyingHistory = false
+
+function commitPendingHistory(): void {
+  clearTimeout(commitTimer)
+  commitTimer = undefined
+  if (!hasPendingCommit.value) {
+    return
+  }
+  hasPendingCommit.value = false
+  history.commit()
+}
+
+watch(
+  page,
+  () => {
+    if (applyingHistory) {
+      return
+    }
+    hasPendingCommit.value = true
+    clearTimeout(commitTimer)
+    commitTimer = setTimeout(commitPendingHistory, HISTORY_COALESCE_MS)
+  },
+  // Sync flush so the applyingHistory guard covers the assignment made
+  // by undo/redo/reset themselves.
+  { deep: true, flush: 'sync' },
+)
+
+const canUndo = computed(() => hasPendingCommit.value || history.canUndo.value)
+const canRedo = computed(() => !hasPendingCommit.value && history.canRedo.value)
+
+function undo(): void {
+  commitPendingHistory()
+  applyingHistory = true
+  try {
+    history.undo()
+  } finally {
+    applyingHistory = false
+  }
+}
+
+function redo(): void {
+  // Flushing first clears the redo stack when a new edit is pending,
+  // which is exactly the state where redo must not jump to the old
+  // future and discard that edit.
+  commitPendingHistory()
+  applyingHistory = true
+  try {
+    history.redo()
+  } finally {
+    applyingHistory = false
+  }
+}
 
 const selectedNode = computed(() =>
   selectedNodeId.value
@@ -174,9 +240,21 @@ function renamePage(name: string): void {
 }
 
 function reset(): void {
-  page.value = createPageSchema('Untitled page')
+  clearTimeout(commitTimer)
+  commitTimer = undefined
+  hasPendingCommit.value = false
+  applyingHistory = true
+  try {
+    page.value = createPageSchema('Untitled page')
+  } finally {
+    applyingHistory = false
+  }
   selectedNodeId.value = null
-  clear()
+  // clear() alone keeps the pre-reset snapshot as the history baseline,
+  // so the next commit would make the old page undoable again. Commit
+  // first to re-baseline on the fresh page, then drop both stacks.
+  history.commit()
+  history.clear()
   try {
     localStorage.removeItem(STORAGE_KEY)
   } catch {
