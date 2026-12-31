@@ -257,11 +257,12 @@ function commitJsonInput(field: PropertySchema): void {
   try {
     const parsed: unknown = raw.trim() ? JSON.parse(raw) : null
     // JSON.parse accepts overflowing literals like 1e999, yielding
-    // Infinity, which would silently persist as null. Reject instead.
+    // Infinity, which would silently persist as null, and nesting deep
+    // enough to overflow later recursion. Reject both instead.
     if (!isSchemaValue(parsed)) {
       jsonErrors.value = {
         ...jsonErrors.value,
-        [field.name]: 'Numbers must be finite',
+        [field.name]: 'Value is not JSON-safe',
       }
       return
     }

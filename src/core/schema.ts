@@ -104,21 +104,53 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
+/*
+ * Nesting caps for validation. Real pages nest a handful of levels
+ * (layout > card > space > button) and prop values are shallow, so 100
+ * is generous — but validation, rendering, and export all recurse over
+ * these structures, and JSON.parse happily produces values nested
+ * thousands of levels deep that would overflow the stack in each of
+ * them. A guard must answer false for such input, not throw.
+ */
+const MAX_SCHEMA_VALUE_DEPTH = 100
+const MAX_SCHEMA_NODE_DEPTH = 100
+
 /**
  * Props must stay JSON-safe so pages can persist and generate code.
  * Note JSON.parse can still produce non-finite numbers (e.g. `1e999`),
  * and class instances (Date, Map, ...) do not survive a JSON round
- * trip, so both are rejected here.
+ * trip, so both are rejected here. Cyclic references (possible from
+ * plugin/custom editors, never from JSON) and excessively nested
+ * values are rejected instead of recursing until the stack overflows;
+ * shared non-cyclic references stay accepted, as JSON.stringify
+ * duplicates them.
  */
 export function isSchemaValue(value: unknown): value is SchemaValue {
+  return isSchemaValueWithin(value, 0, new Set())
+}
+
+function isSchemaValueWithin(
+  value: unknown,
+  depth: number,
+  ancestors: Set<object>,
+): value is SchemaValue {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') {
     return true
   }
   if (typeof value === 'number') {
     return Number.isFinite(value)
   }
+  if (depth >= MAX_SCHEMA_VALUE_DEPTH) {
+    return false
+  }
   if (Array.isArray(value)) {
-    return value.every(isSchemaValue)
+    if (ancestors.has(value)) {
+      return false
+    }
+    ancestors.add(value)
+    const valid = value.every((entry) => isSchemaValueWithin(entry, depth + 1, ancestors))
+    ancestors.delete(value)
+    return valid
   }
   if (!isRecord(value)) {
     return false
@@ -127,7 +159,15 @@ export function isSchemaValue(value: unknown): value is SchemaValue {
   if (prototype !== Object.prototype && prototype !== null) {
     return false
   }
-  return Object.values(value).every(isSchemaValue)
+  if (ancestors.has(value)) {
+    return false
+  }
+  ancestors.add(value)
+  const valid = Object.values(value).every((entry) =>
+    isSchemaValueWithin(entry, depth + 1, ancestors),
+  )
+  ancestors.delete(value)
+  return valid
 }
 
 function isSchemaStyle(value: unknown): boolean {
@@ -163,7 +203,14 @@ function isSchemaEvents(value: unknown): boolean {
   )
 }
 
-function isSchemaNode(value: unknown, seenIds: Set<string>): value is SchemaNode {
+function isSchemaNode(
+  value: unknown,
+  seenIds: Set<string>,
+  depth: number,
+): value is SchemaNode {
+  if (depth > MAX_SCHEMA_NODE_DEPTH) {
+    return false
+  }
   if (!isRecord(value) || !isNonEmptyString(value.id) || !isNonEmptyString(value.type)) {
     return false
   }
@@ -186,7 +233,7 @@ function isSchemaNode(value: unknown, seenIds: Set<string>): value is SchemaNode
     isSchemaStyle(value.style) &&
     isSchemaEvents(value.events) &&
     Array.isArray(value.children) &&
-    value.children.every((child) => isSchemaNode(child, seenIds))
+    value.children.every((child) => isSchemaNode(child, seenIds, depth + 1))
   )
 }
 
@@ -203,7 +250,7 @@ export function isPageSchema(value: unknown): value is PageSchema {
   }
 
   const seenIds = new Set<string>([value.id])
-  return value.children.every((child) => isSchemaNode(child, seenIds))
+  return value.children.every((child) => isSchemaNode(child, seenIds, 1))
 }
 
 function withFreshIds(node: SchemaNode): SchemaNode {
