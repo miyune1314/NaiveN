@@ -5,6 +5,7 @@ import type {
   SchemaNode,
   SchemaProps,
   SchemaStyle,
+  SchemaValue,
   TextSchemaNode,
 } from './types'
 
@@ -103,8 +104,13 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
-/** Props must stay JSON-safe so pages can persist and generate code. */
-function isSchemaValue(value: unknown): boolean {
+/**
+ * Props must stay JSON-safe so pages can persist and generate code.
+ * Note JSON.parse can still produce non-finite numbers (e.g. `1e999`),
+ * and class instances (Date, Map, ...) do not survive a JSON round
+ * trip, so both are rejected here.
+ */
+export function isSchemaValue(value: unknown): value is SchemaValue {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') {
     return true
   }
@@ -114,7 +120,14 @@ function isSchemaValue(value: unknown): boolean {
   if (Array.isArray(value)) {
     return value.every(isSchemaValue)
   }
-  return isRecord(value) && Object.values(value).every(isSchemaValue)
+  if (!isRecord(value)) {
+    return false
+  }
+  const prototype: unknown = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) {
+    return false
+  }
+  return Object.values(value).every(isSchemaValue)
 }
 
 function isSchemaStyle(value: unknown): boolean {

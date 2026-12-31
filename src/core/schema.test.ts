@@ -10,6 +10,7 @@ import {
   duplicateSchemaNode,
   findSchemaNode,
   isPageSchema,
+  isSchemaValue,
   removeSchemaNode,
   updateSchemaNode,
 } from './schema'
@@ -130,6 +131,25 @@ describe('schema helpers', () => {
     // Duplicate node ids, and a node reusing the page id.
     expect(isPageSchema({ ...base, children: [node, { ...node }] })).toBe(false)
     expect(isPageSchema(withNode({ id: 'page-1' }))).toBe(false)
+  })
+
+  it('accepts only JSON-safe prop values', () => {
+    expect(isSchemaValue(null)).toBe(true)
+    expect(isSchemaValue('text')).toBe(true)
+    expect(isSchemaValue(1.5)).toBe(true)
+    expect(isSchemaValue({ options: [{ label: 'A', value: 1 }] })).toBe(true)
+    expect(isSchemaValue(Object.create(null))).toBe(true)
+
+    // JSON.parse('1e999') yields Infinity, which JSON.stringify would
+    // silently persist as null.
+    expect(isSchemaValue(JSON.parse('1e999'))).toBe(false)
+    expect(isSchemaValue({ ratio: Number.POSITIVE_INFINITY })).toBe(false)
+    expect(isSchemaValue([Number.NaN])).toBe(false)
+    expect(isSchemaValue(undefined)).toBe(false)
+    expect(isSchemaValue(() => {})).toBe(false)
+    // Class instances do not survive a JSON round trip as themselves.
+    expect(isSchemaValue(new Date(0))).toBe(false)
+    expect(isSchemaValue(new Map())).toBe(false)
   })
 
   it('deep-clones schema values', () => {
