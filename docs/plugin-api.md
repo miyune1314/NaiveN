@@ -70,6 +70,10 @@ generator: {
 
 Hooks from all installed plugins run in install order during SFC generation.
 They can also be passed directly to `generateVueSfc(page, { plugins: [...] })`.
+`transformNode` runs on every component node in the tree, not just top-level
+ones; returning `undefined` drops that node and its subtree, and dropped or
+rewritten nodes are reflected in the generated imports and event-handler
+stubs as well as the template.
 
 ## Lifecycle
 
