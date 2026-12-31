@@ -255,17 +255,45 @@ function renderTextNode(node: SchemaNode, depth: number): string {
   return `${indent(depth)}<span${attributes}>${escapeText(node.value)}</span>`
 }
 
+/**
+ * Applies plugin `transformNode` hooks to the whole tree before imports,
+ * event stubs, and markup are derived from it, so a transformed or dropped
+ * node is reflected consistently in all three. Returning `undefined` from a
+ * hook drops the node (and its subtree). The input page is not mutated.
+ */
+function transformNodes(
+  nodes: readonly SchemaNode[],
+  plugins: readonly GeneratorPluginHooks[],
+): SchemaNode[] {
+  if (plugins.length === 0) {
+    return [...nodes]
+  }
+
+  const transformed: SchemaNode[] = []
+  for (const rawNode of nodes) {
+    if (!isComponentSchemaNode(rawNode)) {
+      transformed.push(rawNode)
+      continue
+    }
+
+    let node: ComponentSchemaNode | undefined = rawNode
+    for (const hooks of plugins) {
+      node = node && hooks.transformNode ? hooks.transformNode(node) : node
+    }
+    if (!node) {
+      continue
+    }
+
+    transformed.push({ ...node, children: transformNodes(node.children, plugins) })
+  }
+  return transformed
+}
+
 function renderComponentNode(
-  rawNode: ComponentSchemaNode,
+  node: ComponentSchemaNode,
   depth: number,
   resolveTagName: ComponentTagNameResolver,
-  plugins: readonly GeneratorPluginHooks[] = [],
 ): string {
-  let node: ComponentSchemaNode | undefined = rawNode
-  for (const hooks of plugins) {
-    node = node && hooks.transformNode ? hooks.transformNode(node) : node
-  }
-  if (!node) return ''
   const tagName = resolveTagName(node.type)
   assertAttributeName(tagName)
 
@@ -287,13 +315,12 @@ function renderSchemaNode(
   node: SchemaNode,
   depth: number,
   resolveTagName: ComponentTagNameResolver,
-  plugins: readonly GeneratorPluginHooks[] = [],
 ): string {
   if (isTextSchemaNode(node)) {
     return renderTextNode(node, depth)
   }
 
-  return renderComponentNode(node, depth, resolveTagName, plugins)
+  return renderComponentNode(node, depth, resolveTagName)
 }
 
 function indent(depth: number): string {
@@ -381,12 +408,11 @@ function renderScriptSetup(imports: ImportGroups, eventHandlers: ReadonlySet<str
 }
 
 function renderTemplate(
-  page: PageSchema,
+  children: readonly SchemaNode[],
   resolveTagName: ComponentTagNameResolver,
-  plugins: readonly GeneratorPluginHooks[] = [],
 ): string {
-  const rendered = page.children
-    .map((node) => renderSchemaNode(node, 1, resolveTagName, plugins))
+  const rendered = children
+    .map((node) => renderSchemaNode(node, 1, resolveTagName))
     .filter(Boolean)
   const body = rendered.length > 0 ? rendered.join('\n') : `${indent(1)}<div />`
 
@@ -444,12 +470,13 @@ export function createVueSfcSource(
   const imports: ImportGroups = new Map()
   const eventHandlers = new Set<string>()
 
-  collectImports(page.children, normalizedOptions.resolveImport, imports)
-  collectEventHandlerIdentifiers(page.children, eventHandlers)
+  const children = transformNodes(page.children, normalizedOptions.plugins)
+  collectImports(children, normalizedOptions.resolveImport, imports)
+  collectEventHandlerIdentifiers(children, eventHandlers)
 
   let source = [
     renderScriptSetup(imports, eventHandlers),
-    renderTemplate(page, normalizedOptions.componentTagName, normalizedOptions.plugins),
+    renderTemplate(children, normalizedOptions.componentTagName),
   ].join('\n\n')
 
   for (const hooks of normalizedOptions.plugins) {

@@ -48,6 +48,37 @@ describe('Vue SFC generator', () => {
     )
   })
 
+  it('applies plugin transformNode to nested nodes, imports, and stubs', () => {
+    const secret = createComponentNode('NTag', {}, [createTextNode('Secret')])
+    secret.events = { click: 'handleSecret' }
+    const card = createComponentNode('NCard', {}, [
+      createComponentNode('NButton', { type: 'primary' }, [createTextNode('Save')]),
+      secret,
+    ])
+    const page = createPageSchema('Demo', [card])
+
+    const source = createVueSfcSource(page, {
+      plugins: [
+        {
+          transformNode: (node) => {
+            if (node.type === 'NTag') return undefined
+            if (node.type === 'NButton') {
+              return { ...node, props: { ...node.props, type: 'error' } }
+            }
+            return node
+          },
+        },
+      ],
+    })
+
+    expect(source).toContain('<n-button type="error">')
+    expect(source).not.toContain('n-tag')
+    expect(source).not.toContain('NTag')
+    expect(source).not.toContain('handleSecret')
+    // The input page is left untouched.
+    expect(card.children).toHaveLength(2)
+  })
+
   it('renders an empty page and formats with Prettier', async () => {
     const source = await generateVueSfc(createPageSchema('Empty'))
     expect(source).toContain('<template>')
