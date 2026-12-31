@@ -99,32 +99,86 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isSchemaNode(value: unknown): value is SchemaNode {
-  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.type !== 'string') {
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0
+}
+
+/** Props must stay JSON-safe so pages can persist and generate code. */
+function isSchemaValue(value: unknown): boolean {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+    return true
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value)
+  }
+  if (Array.isArray(value)) {
+    return value.every(isSchemaValue)
+  }
+  return isRecord(value) && Object.values(value).every(isSchemaValue)
+}
+
+function isSchemaStyle(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (isRecord(value) &&
+      Object.values(value).every(
+        (entry) =>
+          entry === undefined || typeof entry === 'string' || typeof entry === 'number',
+      ))
+  )
+}
+
+function isSchemaEvents(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (isRecord(value) &&
+      Object.entries(value).every(
+        ([name, handler]) => name.length > 0 && isNonEmptyString(handler),
+      ))
+  )
+}
+
+function isSchemaNode(value: unknown, seenIds: Set<string>): value is SchemaNode {
+  if (!isRecord(value) || !isNonEmptyString(value.id) || !isNonEmptyString(value.type)) {
     return false
   }
+  // Selection, history, and duplicate/remove all address nodes by id, so a
+  // persisted tree with repeated ids would behave unpredictably.
+  if (seenIds.has(value.id)) {
+    return false
+  }
+  seenIds.add(value.id)
 
   if (value.type === 'text') {
-    return typeof value.value === 'string'
+    return typeof value.value === 'string' && isSchemaStyle(value.style)
   }
 
   return (
     isRecord(value.props) &&
+    Object.values(value.props).every(
+      (entry) => entry === undefined || isSchemaValue(entry),
+    ) &&
+    isSchemaStyle(value.style) &&
+    isSchemaEvents(value.events) &&
     Array.isArray(value.children) &&
-    value.children.every(isSchemaNode)
+    value.children.every((child) => isSchemaNode(child, seenIds))
   )
 }
 
 /** Runtime guard for persisted/imported page schemas. */
 export function isPageSchema(value: unknown): value is PageSchema {
-  return (
-    isRecord(value) &&
-    value.version === 1 &&
-    typeof value.id === 'string' &&
-    typeof value.name === 'string' &&
-    Array.isArray(value.children) &&
-    value.children.every(isSchemaNode)
-  )
+  if (
+    !isRecord(value) ||
+    value.version !== 1 ||
+    !isNonEmptyString(value.id) ||
+    typeof value.name !== 'string' ||
+    !Array.isArray(value.children)
+  ) {
+    return false
+  }
+
+  const seenIds = new Set<string>([value.id])
+  return value.children.every((child) => isSchemaNode(child, seenIds))
 }
 
 function withFreshIds(node: SchemaNode): SchemaNode {

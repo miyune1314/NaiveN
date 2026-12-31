@@ -23,9 +23,11 @@ Vite prints the local development URL after the server starts.
 npm run dev
 npm run build
 npm run preview
+npm test
+npm run test:watch
 ```
 
-`npm run build` runs `vue-tsc -b` before Vite. Treat type errors as build failures, not warnings.
+`npm run build` runs `vue-tsc -b` before Vite. Treat type errors as build failures, not warnings. `npm test` runs the Vitest unit tests (schema helpers, plugin API, Vue SFC generator); CI runs both `npm test` and `npm run build` on every pull request.
 
 ## Working on builder features
 
@@ -50,6 +52,7 @@ Generated output should be plain Vue 3 SFC code:
 Before opening a pull request:
 
 ```bash
+npm test
 npm run build
 ```
 
