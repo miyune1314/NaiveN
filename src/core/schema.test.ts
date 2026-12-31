@@ -172,6 +172,54 @@ describe('schema helpers', () => {
     expect(isSchemaValue(new Map())).toBe(false)
   })
 
+  it('rejects cyclic and excessively nested values instead of overflowing', () => {
+    // A guard must answer false, not throw: cyclic props can arrive from
+    // plugin/custom editors, and deeply nested JSON parses fine but
+    // recursing over it (validation, rendering, export) overflows.
+    const cyclic: Record<string, unknown> = { label: 'A' }
+    cyclic.self = cyclic
+    expect(isSchemaValue(cyclic)).toBe(false)
+
+    const cyclicArray: unknown[] = []
+    cyclicArray.push(cyclicArray)
+    expect(isSchemaValue(cyclicArray)).toBe(false)
+
+    // Shared (non-cyclic) references are JSON-safe: stringify duplicates
+    // them, so they must stay accepted.
+    const shared = { label: 'A' }
+    expect(isSchemaValue({ left: shared, right: shared })).toBe(true)
+
+    let deepValue: unknown = 1
+    for (let level = 0; level < 5000; level += 1) {
+      deepValue = [deepValue]
+    }
+    expect(isSchemaValue(deepValue)).toBe(false)
+
+    let nestedValue: unknown = 1
+    for (let level = 0; level < 50; level += 1) {
+      nestedValue = [nestedValue]
+    }
+    expect(isSchemaValue(nestedValue)).toBe(true)
+  })
+
+  it('rejects excessively nested node trees instead of overflowing', () => {
+    const buildTree = (depth: number) => {
+      let node: Record<string, unknown> = { id: 'text-0', type: 'text', value: 'Leaf' }
+      for (let level = 1; level <= depth; level += 1) {
+        node = {
+          id: `card-${level}`,
+          type: 'NCard',
+          props: {},
+          children: [node],
+        }
+      }
+      return { version: 1, id: 'page-1', name: 'Home', children: [node] }
+    }
+
+    expect(isPageSchema(buildTree(50))).toBe(true)
+    expect(isPageSchema(buildTree(5000))).toBe(false)
+  })
+
   it('deep-clones schema values', () => {
     const source = { nested: { list: [1, 2] } }
     const copy = cloneSchemaValue(source)
