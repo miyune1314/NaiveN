@@ -58,6 +58,13 @@ const defaultPrettierOptions: VueSfcPrettierOptions = {
 const validAttributeNamePattern = /^[A-Za-z_:][A-Za-z0-9:._-]*$/
 const validHandlerReferencePattern = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/
 const validHandlerIdentifierPattern = /^[A-Za-z_$][\w$]*$/
+const reservedJavaScriptIdentifiers = new Set([
+  'arguments', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger',
+  'default', 'delete', 'do', 'else', 'enum', 'eval', 'export', 'extends', 'false', 'finally',
+  'for', 'function', 'if', 'implements', 'import', 'in', 'instanceof', 'interface', 'let', 'new',
+  'null', 'package', 'private', 'protected', 'public', 'return', 'static', 'super', 'switch',
+  'this', 'throw', 'true', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield',
+])
 
 function isBuilderStyleProperty(name: string): boolean {
   return name.startsWith('--naiven-')
@@ -78,19 +85,25 @@ function defaultComponentTagName(componentName: string): string {
   return toKebabCase(componentName)
 }
 
-function escapeText(value: string): string {
+function escapeHtmlText(value: string): string {
   return value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
 }
 
+function escapeText(value: string): string {
+  return escapeHtmlText(value)
+    .replace(/\{\{/g, '&#123;&#123;')
+    .replace(/\}\}/g, '&#125;&#125;')
+}
+
 function escapeDoubleQuotedAttribute(value: string): string {
-  return escapeText(value).replace(/"/g, '&quot;')
+  return escapeHtmlText(value).replace(/"/g, '&quot;')
 }
 
 function escapeSingleQuotedAttribute(value: string): string {
-  return escapeText(value).replace(/'/g, '&#39;')
+  return escapeHtmlText(value).replace(/'/g, '&#39;')
 }
 
 function assertAttributeName(name: string): void {
@@ -104,6 +117,36 @@ function assertEventHandler(eventName: string, handler: string): void {
 
   if (!validHandlerReferencePattern.test(handler)) {
     throw new Error(`Invalid event handler reference for "${eventName}": "${handler}".`)
+  }
+
+  // A member reference rooted at a reserved word (delete.foo, this.foo)
+  // is not a valid template expression either.
+  if (reservedJavaScriptIdentifiers.has(handler.split('.')[0])) {
+    throw new Error(
+      `Invalid event handler reference for "${eventName}": "${handler}" starts with a reserved word.`,
+    )
+  }
+}
+
+function assertImportIdentifier(name: string): void {
+  if (!validHandlerIdentifierPattern.test(name) || reservedJavaScriptIdentifiers.has(name)) {
+    throw new Error(`Invalid imported component identifier: "${name}".`)
+  }
+}
+
+function assertStubIdentifier(name: string): void {
+  if (reservedJavaScriptIdentifiers.has(name)) {
+    throw new Error(`Invalid event handler stub identifier: "${name}" is a reserved word.`)
+  }
+}
+
+function assertSafePropName(name: string, attributeName: string): void {
+  if (
+    name.startsWith(':') || name.startsWith('@') || name.startsWith('#') ||
+    attributeName.startsWith('v-') || attributeName === 'ref' ||
+    attributeName === 'key' || attributeName === 'is'
+  ) {
+    throw new Error(`Reserved Vue prop name: "${name}".`)
   }
 }
 
@@ -138,17 +181,46 @@ function renderClassAttribute(style?: SchemaStyle, props?: SchemaProps): string 
   return `class="${escapeDoubleQuotedAttribute(classNames.join(' '))}"`
 }
 
-function renderStyleAttribute(style?: SchemaStyle): string | undefined {
-  if (isEmptyStyle(style)) {
-    return undefined
+function styleDeclarations(style: Record<string, unknown>, context: string): string[] {
+  const declarations: string[] = []
+
+  for (const [name, value] of Object.entries(style)) {
+    if (name === 'class' || isBuilderStyleProperty(name) || value === undefined) {
+      continue
+    }
+    if (typeof value !== 'string' && typeof value !== 'number') {
+      throw new Error(`Invalid ${context} value for style property "${name}".`)
+    }
+    if (typeof value === 'number' && !Number.isFinite(value)) {
+      throw new Error(`Non-finite style number for property "${name}".`)
+    }
+    declarations.push(`${toCssPropertyName(name)}: ${String(value)}`)
   }
 
-  const declarations = Object.entries(style ?? {})
-    .filter(
-      ([name, value]) =>
-        name !== 'class' && !isBuilderStyleProperty(name) && value !== undefined,
-    )
-    .map(([name, value]) => `${toCssPropertyName(name)}: ${String(value)}`)
+  return declarations
+}
+
+function renderStyleAttribute(style: SchemaStyle | undefined, propsStyle: SchemaValue | undefined): string | undefined {
+  const declarations = styleDeclarations(style ?? {}, 'node')
+
+  if (propsStyle === null || propsStyle === undefined) {
+    // Nothing to append.
+  } else if (typeof propsStyle === 'string') {
+    const appended = propsStyle.trim().replace(/;+$/, '').trim()
+    if (appended) declarations.push(appended)
+  } else if (typeof propsStyle === 'object' && !Array.isArray(propsStyle)) {
+    for (const [name, value] of Object.entries(propsStyle)) {
+      if (typeof value !== 'string' && typeof value !== 'number') {
+        throw new Error(`Invalid style prop value for property "${name}".`)
+      }
+      if (typeof value === 'number' && !Number.isFinite(value)) {
+        throw new Error(`Non-finite style number for property "${name}".`)
+      }
+    }
+    declarations.push(...styleDeclarations(propsStyle, 'style prop'))
+  } else {
+    throw new Error('Invalid style prop: expected a string, record, null, or undefined.')
+  }
 
   if (declarations.length === 0) {
     return undefined
@@ -168,23 +240,29 @@ function renderBoundAttribute(name: string, value: Exclude<SchemaValue, string>)
   return `:${name}='${escapeSingleQuotedAttribute(toJavaScriptExpression(value))}'`
 }
 
-function renderPropAttribute(name: string, value: SchemaValue | undefined): string | undefined {
+interface RenderedAttribute {
+  name: string
+  source: string
+}
+
+function renderPropAttribute(name: string, value: SchemaValue | undefined): RenderedAttribute | undefined {
   if (value === undefined) {
     return undefined
   }
 
   const attributeName = toKebabCase(name)
+  assertSafePropName(name, attributeName)
 
   if (typeof value === 'string') {
-    return renderStaticAttribute(attributeName, value)
+    return { name: attributeName, source: renderStaticAttribute(attributeName, value) }
   }
 
   if (value === true) {
     assertAttributeName(attributeName)
-    return attributeName
+    return { name: attributeName, source: attributeName }
   }
 
-  return renderBoundAttribute(attributeName, value)
+  return { name: attributeName, source: renderBoundAttribute(attributeName, value) }
 }
 
 function renderEventAttribute(eventName: string, handler: string): string {
@@ -193,7 +271,13 @@ function renderEventAttribute(eventName: string, handler: string): string {
   return `@${eventName}="${escapeDoubleQuotedAttribute(handler)}"`
 }
 
+function normalizedEventAttributeName(eventName: string): string {
+  const camelized = eventName.replace(/-(\w)/g, (_match, character: string) => character.toUpperCase())
+  return `@${camelized.charAt(0).toUpperCase()}${camelized.slice(1)}`
+}
+
 function toJavaScriptExpression(value: Exclude<SchemaValue, string>): string {
+  assertFiniteNumbers(value, 'prop value')
   const expression = JSON.stringify(value)
 
   if (expression === undefined) {
@@ -203,12 +287,31 @@ function toJavaScriptExpression(value: Exclude<SchemaValue, string>): string {
   return expression
 }
 
+function assertFiniteNumbers(value: SchemaValue, context: string): void {
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    throw new Error(`Non-finite number in ${context}.`)
+  }
+  if (Array.isArray(value)) {
+    value.forEach((entry) => assertFiniteNumbers(entry, context))
+  } else if (typeof value === 'object' && value !== null) {
+    Object.values(value).forEach((entry) => assertFiniteNumbers(entry, context))
+  }
+}
+
 function renderAttributes(node: ComponentSchemaNode | Extract<SchemaNode, { type: 'text' }>): string {
   const props = isComponentSchemaNode(node) ? node.props : undefined
   const events = isComponentSchemaNode(node) ? node.events : undefined
   const attributes: string[] = []
   const classAttribute = renderClassAttribute(node.style, props)
-  const styleAttribute = renderStyleAttribute(node.style)
+  const styleAttribute = renderStyleAttribute(node.style, props?.style)
+  const renderedNames = new Set<string>()
+  const addAttribute = (name: string, source: string): void => {
+    if (renderedNames.has(name)) {
+      throw new Error(`Duplicate rendered attribute "${name}".`)
+    }
+    renderedNames.add(name)
+    attributes.push(source)
+  }
 
   if (props) {
     for (const [name, value] of Object.entries(props)) {
@@ -219,22 +322,22 @@ function renderAttributes(node: ComponentSchemaNode | Extract<SchemaNode, { type
       const attribute = renderPropAttribute(name, value)
 
       if (attribute) {
-        attributes.push(attribute)
+        addAttribute(attribute.name, attribute.source)
       }
     }
   }
 
   if (classAttribute) {
-    attributes.push(classAttribute)
+    addAttribute('class', classAttribute)
   }
 
   if (styleAttribute) {
-    attributes.push(styleAttribute)
+    addAttribute('style', styleAttribute)
   }
 
   if (events) {
     for (const [eventName, handler] of Object.entries(events)) {
-      attributes.push(renderEventAttribute(eventName, handler))
+      addAttribute(normalizedEventAttributeName(eventName), renderEventAttribute(eventName, handler))
     }
   }
 
@@ -246,7 +349,10 @@ function renderTextNode(node: SchemaNode, depth: number): string {
     throw new Error(`Expected text node, received "${node.type}".`)
   }
 
-  if (!node.style || isEmptyStyle(node.style)) {
+  if (
+    !node.style ||
+    (isEmptyStyle(node.style) && !node.style.class?.trim())
+  ) {
     return `${indent(depth)}${escapeText(node.value)}`
   }
 
@@ -340,6 +446,7 @@ function collectImports(
     const resolved = resolveImport(node.type)
 
     if (resolved) {
+      assertImportIdentifier(node.type)
       const group = imports.get(resolved.source) ?? {
         named: new Set<string>(),
         defaults: new Set<string>(),
@@ -366,6 +473,7 @@ function collectEventHandlerIdentifiers(
       assertEventHandler(eventName, handler)
 
       if (validHandlerIdentifierPattern.test(handler)) {
+        assertStubIdentifier(handler)
         identifiers.add(handler)
       }
     }
@@ -380,15 +488,29 @@ function renderImports(imports: ImportGroups): string {
     .flatMap(([source, group]) => {
       const lines: string[] = []
       for (const name of [...group.defaults].sort()) {
-        lines.push(`import ${name} from '${source}'`)
+        lines.push(`import ${name} from '${escapeJavaScriptStringLiteral(source)}'`)
       }
       if (group.named.size > 0) {
         const names = [...group.named].sort((left, right) => left.localeCompare(right))
-        lines.push(`import { ${names.join(', ')} } from '${source}'`)
+        lines.push(`import { ${names.join(', ')} } from '${escapeJavaScriptStringLiteral(source)}'`)
       }
       return lines
     })
     .join('\n')
+}
+
+function escapeJavaScriptStringLiteral(value: string): string {
+  return value.replace(/[\\'\p{Cc}\u2028\u2029]/gu, (character) => {
+    if (character === '\\') return '\\\\'
+    if (character === "'") return "\\'"
+    if (character === '\n') return '\\n'
+    if (character === '\r') return '\\r'
+    if (character === '\t') return '\\t'
+    if (character === '\b') return '\\b'
+    if (character === '\f') return '\\f'
+    const code = character.charCodeAt(0).toString(16).padStart(4, '0')
+    return `\\u${code}`
+  })
 }
 
 function renderEventHandlerStubs(identifiers: ReadonlySet<string>): string {
@@ -473,6 +595,15 @@ export function createVueSfcSource(
   const children = transformNodes(page.children, normalizedOptions.plugins)
   collectImports(children, normalizedOptions.resolveImport, imports)
   collectEventHandlerIdentifiers(children, eventHandlers)
+
+  const importedNames = new Set(
+    [...imports.values()].flatMap((group) => [...group.named, ...group.defaults]),
+  )
+  for (const identifier of eventHandlers) {
+    if (importedNames.has(identifier)) {
+      throw new Error(`Event handler stub "${identifier}" conflicts with an imported component name.`)
+    }
+  }
 
   let source = [
     renderScriptSetup(imports, eventHandlers),
