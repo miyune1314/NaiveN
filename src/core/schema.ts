@@ -147,8 +147,22 @@ function isSchemaValueWithin(
     if (ancestors.has(value)) {
       return false
     }
+    // Holes and extra own properties do not survive a JSON round trip:
+    // `[,,]` persists as `[null,null]` and `list.label = 'x'` is
+    // dropped outright, so the reloaded page would silently differ
+    // from the one on the canvas. (`every` skips holes, so it cannot
+    // be used to detect them.) Only dense, plain arrays qualify.
+    if (Object.keys(value).length !== value.length) {
+      return false
+    }
     ancestors.add(value)
-    const valid = value.every((entry) => isSchemaValueWithin(entry, depth + 1, ancestors))
+    let valid = true
+    for (let index = 0; index < value.length; index += 1) {
+      if (!Object.hasOwn(value, index) || !isSchemaValueWithin(value[index], depth + 1, ancestors)) {
+        valid = false
+        break
+      }
+    }
     ancestors.delete(value)
     return valid
   }
@@ -169,6 +183,15 @@ function isSchemaValueWithin(
   // literals, where `__proto__` likewise sets the prototype and the
   // entry silently disappears. Reject it at any depth.
   if (Object.hasOwn(value, '__proto__')) {
+    return false
+  }
+  // Symbol-keyed and non-enumerable entries are likewise dropped by
+  // JSON.stringify, so accepting them would silently lose data on
+  // persist/export instead of rejecting the value up front.
+  if (
+    Object.getOwnPropertySymbols(value).length > 0 ||
+    Object.getOwnPropertyNames(value).length !== Object.keys(value).length
+  ) {
     return false
   }
   ancestors.add(value)

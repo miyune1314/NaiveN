@@ -172,6 +172,32 @@ describe('schema helpers', () => {
     expect(isSchemaValue(new Map())).toBe(false)
   })
 
+  it('rejects values that a JSON round trip would silently rewrite', () => {
+    // Holes persist as null and extra array properties are dropped, so
+    // a sparse or decorated array would reload as a different value
+    // than the one the canvas showed.
+    expect(isSchemaValue([1, , 3])).toBe(false)
+    expect(isSchemaValue({ options: [,] })).toBe(false)
+    const decorated: unknown[] = [1, 2]
+    Object.assign(decorated, { label: 'x' })
+    expect(isSchemaValue(decorated)).toBe(false)
+    // A hole masked by an extra property keeps the key count equal to
+    // the length, so density must be checked per index.
+    const masked: unknown[] = [1, ,]
+    Object.assign(masked, { label: 'x' })
+    expect(isSchemaValue(masked)).toBe(false)
+
+    // Symbol-keyed and non-enumerable entries vanish in JSON.stringify.
+    expect(isSchemaValue({ [Symbol('label')]: 'x', value: 1 })).toBe(false)
+    const hidden: Record<string, unknown> = { value: 1 }
+    Object.defineProperty(hidden, 'label', { value: 'x', enumerable: false })
+    expect(isSchemaValue(hidden)).toBe(false)
+
+    // Dense arrays and plain records still pass.
+    expect(isSchemaValue([1, [2, null], { label: 'A' }])).toBe(true)
+    expect(isSchemaValue([])).toBe(true)
+  })
+
   it('rejects __proto__ keys in props, nested values, and styles', () => {
     // JSON.parse yields `__proto__` as an own property, but dynamic
     // assignment and exported JS object literals treat it as the
