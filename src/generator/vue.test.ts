@@ -221,6 +221,47 @@ describe('Vue SFC generator', () => {
     }
   })
 
+  it('rejects style entries that break out of a single declaration', () => {
+    // The canvas applies a style record entry as one declaration, so a
+    // name or value carrying extra declarations must not reach the
+    // exported `style="..."` attribute, where they would take effect.
+    const badStyles: Record<string, string>[] = [
+      { 'color: blue; position': 'fixed' },
+      { color: 'red; position: fixed; inset: 0' },
+      { color: 'red } body { display: none' },
+      // Unterminated constructs would swallow later declarations.
+      { content: '"unterminated' },
+      { color: 'red /* unterminated' },
+      { width: 'calc(100% - 2px' },
+      { color: 'red\\' },
+    ]
+    for (const style of badStyles) {
+      const node = createComponentNode('NThing')
+      node.style = style
+      expect(() => createVueSfcSource(createPageSchema('Bad', [node])))
+        .toThrow(/Invalid node (property name|value for style property)/)
+      const recordNode = createComponentNode('NThing', { style })
+      expect(() => createVueSfcSource(createPageSchema('Bad', [recordNode])))
+        .toThrow(/Invalid style prop (property name|value for style property)/)
+    }
+  })
+
+  it('keeps legitimate style values with quoted or parenthesized semicolons', () => {
+    const node = createComponentNode('NThing')
+    node.style = {
+      content: '";"',
+      backgroundImage: 'url(data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=)',
+      fontFamily: "'Segoe UI', sans-serif",
+      width: 'calc(100% - 2px)',
+      '--accent': 'red /* brand */',
+    }
+    const source = createVueSfcSource(createPageSchema('Good', [node]))
+    expect(source).toContain('content: &quot;;&quot;')
+    expect(source).toContain('background-image: url(data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=)')
+    expect(source).toContain('--accent: red /* brand */')
+    expectCompiles(source)
+  })
+
   it('keeps the normal page output shape', () => {
     const source = createVueSfcSource(createPageSchema('Demo', [
       createComponentNode('NButton', { type: 'primary' }, [createTextNode('Save')]),
