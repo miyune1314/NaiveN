@@ -286,6 +286,31 @@ describe('builder prop/style updates', () => {
     expect(seededNode(store).style).toEqual({ class: 'keep-me', height: '5px' })
   })
 
+  it('skips __proto__ prop/style entries without polluting prototypes', async () => {
+    const harness = await loadStore()
+    const { store } = harness
+    seedNode(store)
+
+    // JSON.parse produces an own `__proto__` key; assigning it would
+    // swap the props object's prototype and drop the entry on persist.
+    const props = JSON.parse('{"__proto__":{"polluted":true},"label":"Updated"}') as SchemaProps
+    const style = JSON.parse('{"__proto__":"red","height":"5px"}') as SchemaStyle
+    store.updateNodeProps('node-1', props)
+    store.updateNodeStyle('node-1', style)
+
+    const node = seededNode(store)
+    expect(node.props).toEqual({ label: 'Updated', count: 1 })
+    expect(Object.hasOwn(node.props, '__proto__')).toBe(false)
+    expect(Object.getPrototypeOf(node.props)).toBe(Object.prototype)
+    expect(node.style).toEqual({ width: '10px', class: 'keep-me', height: '5px' })
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+
+    harness.fireWindow('pagehide')
+    const raw = harness.storage.get(STORAGE_KEY)
+    expect(raw).toBeDefined()
+    expect(isPageSchema(JSON.parse(raw as string))).toBe(true)
+  })
+
   it('keeps the persisted page loadable after invalid updates', async () => {
     const harness = await loadStore()
     const { store } = harness

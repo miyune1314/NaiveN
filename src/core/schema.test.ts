@@ -172,6 +172,44 @@ describe('schema helpers', () => {
     expect(isSchemaValue(new Map())).toBe(false)
   })
 
+  it('rejects __proto__ keys in props, nested values, and styles', () => {
+    // JSON.parse yields `__proto__` as an own property, but dynamic
+    // assignment and exported JS object literals treat it as the
+    // prototype setter, so the entry would silently disappear (or
+    // swap an object's prototype) instead of round-tripping.
+    const base = { version: 1, id: 'page-1', name: 'Home' }
+    const node = { id: 'card-1', type: 'NCard', props: {}, children: [] }
+    const withNode = (patch: Record<string, unknown>) => ({
+      ...base,
+      children: [{ ...node, ...patch }],
+    })
+
+    expect(isSchemaValue(JSON.parse('{"__proto__":{"polluted":true}}'))).toBe(false)
+    expect(isSchemaValue({ options: [JSON.parse('{"__proto__":1}')] })).toBe(false)
+    expect(isSchemaValue({ constructor: 'fine', prototype: 'fine' })).toBe(true)
+
+    expect(isPageSchema(withNode({ props: JSON.parse('{"__proto__":{"x":1}}') }))).toBe(false)
+    expect(
+      isPageSchema(withNode({ props: { options: JSON.parse('{"__proto__":1}') } })),
+    ).toBe(false)
+    expect(isPageSchema(withNode({ style: JSON.parse('{"__proto__":"red"}') }))).toBe(false)
+    expect(
+      isPageSchema({
+        ...base,
+        children: [
+          {
+            id: 'text-1',
+            type: 'text',
+            value: 'Hi',
+            style: JSON.parse('{"__proto__":"red"}'),
+          },
+        ],
+      }),
+    ).toBe(false)
+    // Ordinary keys that merely look similar stay accepted.
+    expect(isPageSchema(withNode({ props: { proto: 1 }, style: { width: '1px' } }))).toBe(true)
+  })
+
   it('rejects cyclic and excessively nested values instead of overflowing', () => {
     // A guard must answer false, not throw: cyclic props can arrive from
     // plugin/custom editors, and deeply nested JSON parses fine but

@@ -38,6 +38,9 @@ This project follows Conventional Commits. Release entries should group changes 
   schema, starter children) with raw discovered metadata, and custom
   components are grouped under "Custom" in the palette instead of
   "Naive UI". Registry behavior is covered by unit tests.
+- Schema validation and prop/style updates now reject `__proto__` keys,
+  which dynamic assignment and exported object literals would otherwise
+  treat as a prototype setter and silently drop.
 
 ### Changed
 
