@@ -8,6 +8,8 @@ import {
   duplicateSchemaNode,
   findSchemaNode,
   isPageSchema,
+  isSchemaStyleEntry,
+  isSchemaValue,
   removeSchemaNode,
   updateSchemaNode,
 } from '../core/schema'
@@ -202,13 +204,39 @@ function duplicateSelectedNode(): void {
   }
 }
 
+/*
+ * Prop/style updates are the store's mutation boundary, and callers are
+ * not all guarded: plugin editors and future import/clipboard paths can
+ * hand over values the schema cannot hold. Cloning them blindly would
+ * throw on cyclic values, silently persist non-finite numbers as null,
+ * or store entries (e.g. a numeric `class`) that fail validation on the
+ * next load and discard the whole page. Validate per entry instead:
+ * invalid entries keep the previous value, valid siblings still apply,
+ * and `undefined` clears a key (a JSON clone would just drop it from
+ * the update and leave the old value in place). An update with nothing
+ * applicable does not touch the node, so it cannot create a spurious
+ * history step or autosave.
+ */
 function updateNodeProps(id: string, props: SchemaProps): void {
   updateSchemaNode(page.value.children, id, (node) => {
-    if (isComponentSchemaNode(node)) {
-      node.props = {
-        ...node.props,
-        ...cloneSchemaValue(props),
+    if (!isComponentSchemaNode(node)) {
+      return
+    }
+    const next: SchemaProps = { ...node.props }
+    let changed = false
+    for (const [name, value] of Object.entries(props)) {
+      if (value === undefined) {
+        if (name in next) {
+          delete next[name]
+          changed = true
+        }
+      } else if (isSchemaValue(value)) {
+        next[name] = cloneSchemaValue(value)
+        changed = true
       }
+    }
+    if (changed) {
+      node.props = next
     }
   })
 }
@@ -223,9 +251,24 @@ function updateTextNode(id: string, value: string): void {
 
 function updateNodeStyle(id: string, style: SchemaStyle): void {
   updateSchemaNode(page.value.children, id, (node) => {
-    node.style = {
-      ...node.style,
-      ...cloneSchemaValue(style),
+    const next: SchemaStyle = { ...node.style }
+    let changed = false
+    for (const [name, value] of Object.entries(style)) {
+      if (!isSchemaStyleEntry(name, value)) {
+        continue
+      }
+      if (value === undefined) {
+        if (name in next) {
+          delete next[name]
+          changed = true
+        }
+      } else {
+        next[name] = value
+        changed = true
+      }
+    }
+    if (changed) {
+      node.style = next
     }
   })
 }

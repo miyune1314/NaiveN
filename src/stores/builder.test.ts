@@ -1,6 +1,14 @@
 import { nextTick } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { isPageSchema } from '../core/schema'
+import {
+  isComponentSchemaNode,
+  type SchemaNode,
+  type SchemaProps,
+  type SchemaStyle,
+} from '../core/types'
+
 const STORAGE_KEY = 'naiven:page:v1'
 
 type Listener = () => void
@@ -208,5 +216,87 @@ describe('builder undo history', () => {
     store.undo()
     expect(store.page.value.name).toBe('Untitled page')
     expect(store.canUndo.value).toBe(false)
+  })
+})
+
+describe('builder prop/style updates', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  function seedNode(store: Harness['store']): void {
+    const node: SchemaNode = {
+      id: 'node-1',
+      type: 'NButton',
+      props: { label: 'Hi', count: 1 },
+      children: [],
+      style: { width: '10px', class: 'keep-me' },
+    }
+    store.replaceRootNodes([node])
+  }
+
+  function seededNode(store: Harness['store']) {
+    const node = store.page.value.children[0]
+    if (!node || !isComponentSchemaNode(node)) throw new Error('seed node missing')
+    return node
+  }
+
+  it('rejects non-JSON-safe prop values instead of throwing or mangling them', async () => {
+    const { store } = await loadStore()
+    seedNode(store)
+
+    const cyclic: Record<string, unknown> = {}
+    cyclic.self = cyclic
+    const invalid = {
+      count: Number.POSITIVE_INFINITY,
+      when: new Date(0),
+      loop: cyclic,
+      label: 'Updated',
+    } as unknown as SchemaProps
+
+    expect(() => store.updateNodeProps('node-1', invalid)).not.toThrow()
+    // Valid siblings still apply; invalid entries keep the previous value
+    // (Infinity would otherwise persist as null, a Date as a string).
+    expect(seededNode(store).props).toEqual({ label: 'Updated', count: 1 })
+  })
+
+  it('clears a prop when its update value is undefined', async () => {
+    const { store } = await loadStore()
+    seedNode(store)
+
+    store.updateNodeProps('node-1', { label: undefined })
+    expect(seededNode(store).props).toEqual({ count: 1 })
+  })
+
+  it('rejects invalid style entries and clears style values set to undefined', async () => {
+    const { store } = await loadStore()
+    seedNode(store)
+
+    const invalid = {
+      // A numeric class would persist, then fail schema validation on the
+      // next load and discard the whole page.
+      class: 123,
+      opacity: Number.NaN,
+      width: undefined,
+      height: '5px',
+    } as unknown as SchemaStyle
+
+    expect(() => store.updateNodeStyle('node-1', invalid)).not.toThrow()
+    expect(seededNode(store).style).toEqual({ class: 'keep-me', height: '5px' })
+  })
+
+  it('keeps the persisted page loadable after invalid updates', async () => {
+    const harness = await loadStore()
+    const { store } = harness
+    seedNode(store)
+
+    store.updateNodeProps('node-1', { count: Number.POSITIVE_INFINITY })
+    store.updateNodeStyle('node-1', { class: 123 } as unknown as SchemaStyle)
+    harness.fireWindow('pagehide')
+
+    const raw = harness.storage.get(STORAGE_KEY)
+    expect(raw).toBeDefined()
+    expect(isPageSchema(JSON.parse(raw as string))).toBe(true)
   })
 })
