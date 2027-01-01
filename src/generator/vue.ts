@@ -181,6 +181,68 @@ function renderClassAttribute(style?: SchemaStyle, props?: SchemaProps): string 
   return `class="${escapeDoubleQuotedAttribute(classNames.join(' '))}"`
 }
 
+const validCssPropertyNamePattern = /^(?:--[A-Za-z_][A-Za-z0-9_-]*|-?[A-Za-z][A-Za-z0-9-]*)$/
+
+/*
+ * A style record entry is one declaration, and the canvas applies it
+ * that way (object style binding), but the generator joins entries
+ * into a single `style="..."` attribute. Without checks, a name like
+ * `color: blue; position` or a value like `red; position: fixed`
+ * smuggles extra declarations into the exported page that the canvas
+ * never showed, and an unterminated quote, comment, or parenthesis
+ * swallows every declaration joined after it. Reject those instead.
+ * Semicolons inside quotes or parentheses stay legal, so values such
+ * as `content: ";"` and `url(data:image/svg+xml;base64,...)` work.
+ * (A string `props.style` is raw CSS text by design and is exempt.)
+ */
+function assertStyleDeclaration(name: string, value: string, context: string): void {
+  if (!validCssPropertyNamePattern.test(toCssPropertyName(name))) {
+    throw new Error(`Invalid ${context} property name "${name}".`)
+  }
+
+  let quote: string | undefined
+  let depth = 0
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index]
+    if (character === '\\') {
+      // A trailing escape would escape the `;` joining the next
+      // declaration and swallow it into this value.
+      if (index + 1 >= value.length) {
+        throw new Error(`Invalid ${context} value for style property "${name}".`)
+      }
+      index += 1
+      continue
+    }
+    if (quote) {
+      if (character === quote) {
+        quote = undefined
+      }
+      continue
+    }
+    if (character === '"' || character === "'") {
+      quote = character
+    } else if (character === '/' && value[index + 1] === '*') {
+      const commentEnd = value.indexOf('*/', index + 2)
+      if (commentEnd === -1) {
+        throw new Error(`Invalid ${context} value for style property "${name}".`)
+      }
+      index = commentEnd + 1
+    } else if (character === '(' || character === '[') {
+      depth += 1
+    } else if (character === ')' || character === ']') {
+      depth -= 1
+      if (depth < 0) {
+        throw new Error(`Invalid ${context} value for style property "${name}".`)
+      }
+    } else if (depth === 0 && (character === ';' || character === '{' || character === '}')) {
+      throw new Error(`Invalid ${context} value for style property "${name}".`)
+    }
+  }
+  if (quote || depth !== 0) {
+    throw new Error(`Invalid ${context} value for style property "${name}".`)
+  }
+}
+
 function styleDeclarations(style: Record<string, unknown>, context: string): string[] {
   const declarations: string[] = []
 
@@ -194,6 +256,7 @@ function styleDeclarations(style: Record<string, unknown>, context: string): str
     if (typeof value === 'number' && !Number.isFinite(value)) {
       throw new Error(`Non-finite style number for property "${name}".`)
     }
+    assertStyleDeclaration(name, String(value), context)
     declarations.push(`${toCssPropertyName(name)}: ${String(value)}`)
   }
 
