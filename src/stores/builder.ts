@@ -230,7 +230,11 @@ function updateNodeProps(id: string, props: SchemaProps): void {
           delete next[name]
           changed = true
         }
-      } else if (isSchemaValue(value)) {
+      } else if (name !== '__proto__' && isSchemaValue(value)) {
+        // `__proto__` is rejected by schema validation; assigning it
+        // here would invoke the prototype setter and lose the entry
+        // (or worse, swap the props object's prototype). Clearing it
+        // via undefined above stays allowed.
         next[name] = cloneSchemaValue(value)
         changed = true
       }

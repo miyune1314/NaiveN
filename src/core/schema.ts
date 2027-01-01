@@ -162,6 +162,15 @@ function isSchemaValueWithin(
   if (ancestors.has(value)) {
     return false
   }
+  // A `__proto__` key (JSON.parse produces it as an own property) does
+  // not survive the paths schema values travel: dynamic assignment
+  // (`next[name] = value`) invokes the prototype setter instead of
+  // storing the entry, and export embeds values as JavaScript object
+  // literals, where `__proto__` likewise sets the prototype and the
+  // entry silently disappears. Reject it at any depth.
+  if (Object.hasOwn(value, '__proto__')) {
+    return false
+  }
   ancestors.add(value)
   const valid = Object.values(value).every((entry) =>
     isSchemaValueWithin(entry, depth + 1, ancestors),
@@ -178,6 +187,13 @@ function isSchemaValueWithin(
 export function isSchemaStyleEntry(name: string, entry: unknown): boolean {
   if (entry === undefined) {
     return true
+  }
+  // As with prop values, a `__proto__` style entry cannot be stored by
+  // dynamic assignment (the prototype setter ignores string/number
+  // values), so it would vanish silently instead of applying. Clearing
+  // it (undefined, above) stays allowed.
+  if (name === '__proto__') {
+    return false
   }
   // `class` is consumed as a string (e.g. trimmed during export), so a
   // numeric class would crash text-node rendering instead of applying.
@@ -234,6 +250,9 @@ function isSchemaNode(
 
   return (
     isRecord(value.props) &&
+    // The prop name itself must not be `__proto__` either (see
+    // isSchemaValueWithin); values are checked recursively below.
+    !Object.hasOwn(value.props, '__proto__') &&
     Object.values(value.props).every(
       (entry) => entry === undefined || isSchemaValue(entry),
     ) &&
